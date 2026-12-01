@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field, field_validator
@@ -354,8 +354,8 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
     @router.get("/platform-admin/advertisers")
     async def list_advertisers(
         status_filter: Optional[str] = None,
-        limit: int = Field(default=50, ge=1, le=100),
-        offset: int = Field(default=0, ge=0),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
         admin, _session = await current_platform_admin(credentials)
