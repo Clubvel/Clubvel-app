@@ -64,11 +64,80 @@ def create_platform_admin_token(admin: dict, session_id: str) -> str:
 
 def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
     router = APIRouter(
-        prefix="/advertising/platform-admin",
+        prefix="/advertising",
         tags=["Advertising Platform Administration"],
     )
 
     bearer_scheme = HTTPBearer(auto_error=False)
+
+    class AdvertiserRegistration(BaseModel):
+        organization_name: str = Field(min_length=2, max_length=160)
+        advertiser_type: str = Field(pattern="^(bank|insurer|other_fsi)$")
+        legal_name: str = Field(min_length=2, max_length=200)
+        registration_number: str = Field(min_length=2, max_length=80)
+        contact_name: str = Field(min_length=2, max_length=120)
+        email: str = Field(min_length=5, max_length=254)
+        phone: str = Field(min_length=7, max_length=30)
+        website: Optional[str] = Field(default=None, max_length=240)
+        country: str = Field(default="ZA", min_length=2, max_length=2)
+
+        @field_validator("email")
+        @classmethod
+        def normalize_contact_email(cls, value: str) -> str:
+            value = value.strip().lower()
+            if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+                raise ValueError("Enter a valid contact email address")
+            return value
+
+        @field_validator("organization_name", "legal_name", "registration_number", "contact_name", "phone")
+        @classmethod
+        def trim_text(cls, value: str) -> str:
+            return value.strip()
+
+    class AdvertiserStatusChange(BaseModel):
+        status: str = Field(pattern="^(approved|rejected|suspended|reactivated)$")
+        reason: Optional[str] = Field(default=None, max_length=500)
+
+    async def ensure_advertiser_indexes() -> None:
+        await db.advertisers.create_index(
+            [("country", 1), ("registration_number_normalized", 1)],
+            unique=True,
+            name="uniq_advertiser_registration"
+        )
+        await db.advertisers.create_index("status")
+        await db.advertisers.create_index("created_at")
+
+    def advertiser_public_view(record: dict) -> dict:
+        return {
+            "id": record["id"],
+            "organization_name": record["organization_name"],
+            "advertiser_type": record["advertiser_type"],
+            "legal_name": record["legal_name"],
+            "registration_number": record["registration_number"],
+            "contact_name": record["contact_name"],
+            "email": record["email"],
+            "phone": record["phone"],
+            "website": record.get("website"),
+            "country": record["country"],
+            "status": record["status"],
+            "created_at": record["created_at"],
+            "updated_at": record["updated_at"],
+            "reviewed_at": record.get("reviewed_at"),
+            "reviewed_by": record.get("reviewed_by"),
+            "review_reason": record.get("review_reason"),
+        }
+
+    async def write_advertiser_audit(admin: dict, action: str, advertiser_id: str, details: dict) -> None:
+        await db.advertising_audit_logs.insert_one({
+            "id": str(uuid.uuid4()),
+            "actor_type": "platform_admin",
+            "actor_id": admin["id"],
+            "action": action,
+            "entity_type": "advertiser",
+            "entity_id": advertiser_id,
+            "details": details,
+            "created_at": datetime.now(timezone.utc),
+        })
 
     async def ensure_session_indexes() -> None:
         sessions = db.platform_admin_sessions
@@ -139,7 +208,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
 
         return admin, session
 
-    @router.post("/login")
+    @router.post("/platform-admin/login")
     @limiter.limit("5/minute")
     async def login(request: Request, data: PlatformAdminLogin):
         # Validate signing configuration before creating any session record.
@@ -188,7 +257,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
             },
         }
 
-    @router.get("/me")
+    @router.get("/platform-admin/me")
     async def profile(
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
@@ -203,7 +272,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
             }
         }
 
-    @router.post("/logout")
+    @router.post("/platform-admin/logout")
     async def logout(
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
@@ -226,5 +295,145 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         )
 
         return {"message": "Platform administrator session ended."}
+
+
+    @router.post("/advertisers/register", status_code=201)
+    @limiter.limit("5/hour")
+    async def register_advertiser(request: Request, data: AdvertiserRegistration):
+        await ensure_advertiser_indexes()
+        now = datetime.now(timezone.utc)
+        registration_number_normalized = re.sub(r"\\s+", "", data.registration_number).upper()
+        existing = await db.advertisers.find_one({
+            "country": data.country.upper(),
+            "registration_number_normalized": registration_number_normalized,
+        })
+        if existing:
+            raise HTTPException(
+                status_code=409,
+                detail="An advertiser application with this registration number already exists.",
+            )
+
+        advertiser_id = str(uuid.uuid4())
+        record = {
+            "id": advertiser_id,
+            "organization_name": data.organization_name,
+            "advertiser_type": data.advertiser_type,
+            "legal_name": data.legal_name,
+            "registration_number": data.registration_number,
+            "registration_number_normalized": registration_number_normalized,
+            "contact_name": data.contact_name,
+            "email": data.email,
+            "phone": data.phone,
+            "website": data.website,
+            "country": data.country.upper(),
+            "status": "pending",
+            "created_at": now,
+            "updated_at": now,
+            "reviewed_at": None,
+            "reviewed_by": None,
+            "review_reason": None,
+        }
+        try:
+            await db.advertisers.insert_one(record)
+        except Exception as exc:
+            # A concurrent duplicate submission can race the pre-check.
+            from pymongo.errors import DuplicateKeyError
+            if isinstance(exc, DuplicateKeyError):
+                raise HTTPException(status_code=409, detail="An advertiser application with this registration number already exists.")
+            raise
+        return {
+            "message": "Advertiser application received.",
+            "advertiser": {
+                "id": advertiser_id,
+                "organization_name": record["organization_name"],
+                "status": "pending",
+                "created_at": now,
+            },
+        }
+
+    @router.get("/platform-admin/advertisers")
+    async def list_advertisers(
+        status_filter: Optional[str] = None,
+        limit: int = Field(default=50, ge=1, le=100),
+        offset: int = Field(default=0, ge=0),
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    ):
+        admin, _session = await current_platform_admin(credentials)
+        query = {}
+        if status_filter:
+            if status_filter not in ("pending", "approved", "rejected", "suspended"):
+                raise HTTPException(status_code=400, detail="Unsupported advertiser status filter.")
+            query["status"] = status_filter
+        total = await db.advertisers.count_documents(query)
+        records = await db.advertisers.find(query, {"_id": 0, "registration_number_normalized": 0}).sort("created_at", -1).skip(offset).limit(limit).to_list(limit)
+        return {
+            "items": [advertiser_public_view(record) for record in records],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    @router.get("/platform-admin/advertisers/{advertiser_id}")
+    async def get_advertiser(
+        advertiser_id: str,
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    ):
+        admin, _session = await current_platform_admin(credentials)
+        record = await db.advertisers.find_one(
+            {"id": advertiser_id},
+            {"_id": 0, "registration_number_normalized": 0},
+        )
+        if not record:
+            raise HTTPException(status_code=404, detail="Advertiser not found.")
+        return {"advertiser": advertiser_public_view(record)}
+
+    @router.patch("/platform-admin/advertisers/{advertiser_id}/status")
+    async def change_advertiser_status(
+        advertiser_id: str,
+        data: AdvertiserStatusChange,
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    ):
+        admin, _session = await current_platform_admin(credentials)
+        record = await db.advertisers.find_one({"id": advertiser_id})
+        if not record:
+            raise HTTPException(status_code=404, detail="Advertiser not found.")
+
+        current = record["status"]
+        requested = data.status
+        allowed = {
+            "pending": {"approved", "rejected"},
+            "approved": {"suspended"},
+            "suspended": {"reactivated"},
+            "rejected": set(),
+        }
+        if requested not in allowed.get(current, set()):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot change advertiser status from {current} to {requested}.",
+            )
+
+        new_status = "approved" if requested == "reactivated" else requested
+        now = datetime.now(timezone.utc)
+        await db.advertisers.update_one(
+            {"id": advertiser_id, "status": current},
+            {"$set": {
+                "status": new_status,
+                "updated_at": now,
+                "reviewed_at": now,
+                "reviewed_by": admin["id"],
+                "review_reason": data.reason,
+            }},
+        )
+        await write_advertiser_audit(
+            admin,
+            f"advertiser_{requested}",
+            advertiser_id,
+            {"from_status": current, "to_status": new_status, "reason": data.reason},
+        )
+        updated = await db.advertisers.find_one(
+            {"id": advertiser_id},
+            {"_id": 0, "registration_number_normalized": 0},
+        )
+        return {"message": f"Advertiser {new_status}.", "advertiser": advertiser_public_view(updated)}
 
     return router
