@@ -6,7 +6,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field, field_validator
 
@@ -67,6 +68,8 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         tags=["Advertising Platform Administration"],
     )
 
+    bearer_scheme = HTTPBearer(auto_error=False)
+
     async def ensure_session_indexes() -> None:
         sessions = db.platform_admin_sessions
         await sessions.create_index("session_id", unique=True)
@@ -74,9 +77,9 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         await sessions.create_index("expires_at", expireAfterSeconds=0)
 
     async def current_platform_admin(
-        authorization: Optional[str],
+        credentials: Optional[HTTPAuthorizationCredentials],
     ) -> tuple[dict, dict]:
-        if not authorization or not authorization.startswith("Bearer "):
+        if not credentials or credentials.scheme.lower() != "bearer":
             raise HTTPException(
                 status_code=401,
                 detail="Platform administrator sign-in required.",
@@ -84,7 +87,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
 
         try:
             payload = jwt.decode(
-                authorization[7:],
+                credentials.credentials,
                 get_platform_admin_secret(),
                 algorithms=[ALGORITHM],
             )
@@ -187,9 +190,9 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
 
     @router.get("/me")
     async def profile(
-        authorization: Optional[str] = Header(default=None),
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
-        admin, _session = await current_platform_admin(authorization)
+        admin, _session = await current_platform_admin(credentials)
 
         return {
             "administrator": {
@@ -202,9 +205,9 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
 
     @router.post("/logout")
     async def logout(
-        authorization: Optional[str] = Header(default=None),
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
-        admin, session = await current_platform_admin(authorization)
+        admin, session = await current_platform_admin(credentials)
         now = datetime.now(timezone.utc)
 
         await db.platform_admin_sessions.update_one(
