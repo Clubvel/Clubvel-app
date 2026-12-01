@@ -85,7 +85,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         @classmethod
         def normalize_contact_email(cls, value: str) -> str:
             value = value.strip().lower()
-            if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
                 raise ValueError("Enter a valid contact email address")
             return value
 
@@ -302,7 +302,7 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
     async def register_advertiser(request: Request, data: AdvertiserRegistration):
         await ensure_advertiser_indexes()
         now = datetime.now(timezone.utc)
-        registration_number_normalized = re.sub(r"\\s+", "", data.registration_number).upper()
+        registration_number_normalized = re.sub(r"\s+", "", data.registration_number).upper()
         existing = await db.advertisers.find_one({
             "country": data.country.upper(),
             "registration_number_normalized": registration_number_normalized,
