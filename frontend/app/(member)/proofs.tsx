@@ -11,13 +11,67 @@ import { StatusPill } from '../../components/StatusPill';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
+import { AdBanner } from '../../components/AdBanner';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import axios from 'axios';
 
-import HomeSponsoredCard from '../../components/HomeSponsoredCard';
+import { generateMemberStatementPDF, sharePDFReport, type MemberStatementData, type MemberStatementClub } from '../../services/pdfReportService';
 const validPeriod = (month: unknown, year: unknown) => Number.isInteger(Number(month)) && Number(month) >= 1 && Number(month) <= 12 && Number.isInteger(Number(year)) && Number(year) >= 1 && Number(year) <= 9999;
+
+
+type MemberReportPeriod = 'weekly' | 'monthly' | 'yearly' | 'custom';
+type MemberReportStatus = 'all' | 'confirmed' | 'awaiting_confirmation' | 'proof_declined';
+
+const parseReportDateInput = (value: string): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+  return date;
+};
+
+const getMemberReportRange = (
+  period: MemberReportPeriod,
+  startValue: string,
+  endValue: string,
+  now = new Date()
+): { start: Date; end: Date } | null => {
+  if (period === 'custom') {
+    const start = parseReportDateInput(startValue);
+    const end = parseReportDateInput(endValue);
+    if (!start || !end || start > end) return null;
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }
+
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(start);
+
+  if (period === 'weekly') {
+    const mondayOffset = (start.getDay() + 6) % 7;
+    start.setDate(start.getDate() - mondayOffset);
+    end.setTime(start.getTime());
+    end.setDate(end.getDate() + 6);
+  } else if (period === 'monthly') {
+    start.setDate(1);
+    end.setMonth(end.getMonth() + 1, 0);
+  } else {
+    start.setMonth(0, 1);
+    end.setMonth(11, 31);
+  }
+
+  start.setHours(0, 0, 0, 0);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+};
+
+const reportDateLabel = (value?: string | null): string => {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString('en-ZA');
+};
 
 interface Club {
   id: string;
@@ -47,6 +101,7 @@ interface Proof {
   proofVersion: string | null;
   declineReason: string | null;
   canDelete: boolean;
+  referenceNumber?: string;
 }
 
 export default function ProofOfPaymentsScreen() {
@@ -56,7 +111,7 @@ export default function ProofOfPaymentsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ group_id?: string; month?: string; year?: string; contribution_id?: string; scope?: string; from?: string }>();
   const clubScoped = params.scope === 'club';
-  const [expandedPaymentsMenu, setExpandedPaymentsMenu] = useState<'upload' | 'contributions' | 'proofs' | null>(null);
+  const [expandedPaymentsMenu, setExpandedPaymentsMenu] = useState<'upload' | 'contributions' | 'proofs' | 'reports' | null>(null);
   const panelScroll = useRef<ScrollView>(null);
   const routeKey = JSON.stringify([params.scope, params.group_id, params.month, params.year, params.contribution_id, params.from]);
   const [appliedRoute, setAppliedRoute] = useState(routeKey);
@@ -76,17 +131,117 @@ export default function ProofOfPaymentsScreen() {
   const [flexibleAmount, setFlexibleAmount] = useState('');
   const [uploading, setUploading] = useState(false);
   const [loadingClubs, setLoadingClubs] = useState(false);
+  const [clubsError, setClubsError] = useState(false);
+  const clubsErrorRef = useRef(clubsError);
+  clubsErrorRef.current = clubsError;
   const [proofs, setProofs] = useState<Proof[]>([]);
   const [loadedProofContext, setLoadedProofContext] = useState<string | null>(null);
   const currentRecords = routeReady && loadedProofContext === `${user?.id}:${token}` ? records.filter(record => !clubScoped || record.group_id === params.group_id) : [];
   const selectedRecords = currentRecords.filter(record => (!selectedGroup || record.group_id === selectedGroup) && (!clubScoped || record.group_id === params.group_id) && !invalidPeriod && record.month === period.month && record.year === period.year);
-  const currentProofs = routeReady && loadedProofContext === `${user?.id}:${token}` ? proofs.filter(proof => (!selectedGroup || proof.groupId === selectedGroup) && (!clubScoped || proof.groupId === params.group_id) && !invalidPeriod && proof.month === new Date(period.year, period.month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })) : [];
+
+  const [reportPeriod, setReportPeriod] = useState<MemberReportPeriod>('monthly');
+  const [reportStatus, setReportStatus] = useState<MemberReportStatus>('all');
+  const [reportGroup, setReportGroup] = useState('all');
+  const [reportStartDate, setReportStartDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  });
+  const [reportEndDate, setReportEndDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
+  const [reportGenerating, setReportGenerating] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+
+  const reportRange = getMemberReportRange(reportPeriod, reportStartDate, reportEndDate);
+  const reportClubOptions = Array.from(
+    new Map(currentRecords.map(record => [record.group_id, {
+      id: record.group_id,
+      name: record.group_name,
+    }])).values()
+  );
+  const reportSourceRecords = currentRecords.filter(record =>
+    reportGroup === 'all' || record.group_id === reportGroup
+  );
+  const reportActivityRecords = reportSourceRecords.flatMap(record => {
+    const state = record.payment_state;
+    const status: MemberReportStatus | null =
+      state === 'confirmed' ? 'confirmed'
+      : state === 'awaiting_confirmation' ? 'awaiting_confirmation'
+      : state === 'proof_declined' || record.proof_review_status === 'declined' ? 'proof_declined'
+      : null;
+
+    if (!status) return [];
+
+    const activityDateValue = status === 'confirmed'
+      ? record.confirmation_date
+      : record.payment_date;
+    const activityDate = activityDateValue ? new Date(activityDateValue) : null;
+
+    return [{
+      record,
+      status,
+      activityDate: activityDate && !Number.isNaN(activityDate.getTime()) ? activityDate : null,
+    }];
+  });
+  const reportUndatedActivityCount = reportActivityRecords.filter(item =>
+    !item.activityDate && (reportStatus === 'all' || item.status === reportStatus)
+  ).length;
+  const reportActivitiesInRange = reportActivityRecords.filter(item => {
+    if (!item.activityDate || !reportRange) return false;
+    return item.activityDate >= reportRange.start && item.activityDate <= reportRange.end;
+  });
+  const reportFilteredActivities = reportActivitiesInRange.filter(item =>
+    reportStatus === 'all' || item.status === reportStatus
+  );
+  const reportClubSummaries = reportClubOptions
+    .filter(club => reportGroup === 'all' || club.id === reportGroup)
+    .map(club => {
+      const activities = reportFilteredActivities.filter(item => item.record.group_id === club.id);
+      const clubRecords = reportSourceRecords.filter(record => record.group_id === club.id);
+      return {
+        ...club,
+        activities,
+        confirmedTotal: reportActivitiesInRange
+          .filter(item => item.record.group_id === club.id && item.status === 'confirmed')
+          .reduce((sum, item) => sum + (Number(item.record.confirmed_amount) || 0), 0),
+        outstandingTotal: clubRecords
+          .filter(record => record.historical_only !== true)
+          .reduce((sum, record) => sum + (Number(record.outstanding_amount) || 0), 0),
+      };
+    });
+  const [proofSearch, setProofSearch] = useState('');
+  const currentProofs = routeReady && loadedProofContext === `${user?.id}:${token}`
+    ? proofs.filter(proof => !clubScoped || proof.groupId === params.group_id)
+    : [];
   const [proofFilter, setProofFilter] = useState<'all' | 'confirmed' | 'proof_uploaded' | 'proof_declined' | 'other'>('all');
   const confirmedProofs = currentProofs.filter(p => ['confirmed', 'paid'].includes(p.status));
   const pendingProofs = currentProofs.filter(p => p.status === 'proof_uploaded');
   const declinedProofs = currentProofs.filter(p => p.status === 'proof_declined');
   const otherProofs = currentProofs.filter(p => !['confirmed', 'paid', 'proof_uploaded', 'proof_declined'].includes(p.status));
-  const visibleProofs = proofFilter === 'confirmed' ? confirmedProofs : proofFilter === 'proof_uploaded' ? pendingProofs : proofFilter === 'proof_declined' ? declinedProofs : proofFilter === 'other' ? otherProofs : currentProofs;
+  const statusFilteredProofs = proofFilter === 'confirmed' ? confirmedProofs
+    : proofFilter === 'proof_uploaded' ? pendingProofs
+    : proofFilter === 'proof_declined' ? declinedProofs
+    : proofFilter === 'other' ? otherProofs
+    : currentProofs;
+  const searchTerm = proofSearch.trim().toLowerCase();
+  const visibleProofs = statusFilteredProofs.filter(proof => {
+    if (!searchTerm) return true;
+    const uploadDate = proof.uploadDate ? new Date(proof.uploadDate) : null;
+    const dateValues = uploadDate && !Number.isNaN(uploadDate.getTime())
+      ? [uploadDate.toLocaleDateString(), uploadDate.toISOString().slice(0, 10)]
+      : [];
+    const searchable = [
+      proof.groupName,
+      proof.referenceNumber,
+      proof.month,
+      proof.amount,
+      paymentMoney(proof.amount),
+      proof.contribution_id,
+      ...dateValues,
+    ].filter(value => value !== null && value !== undefined).join(' ').toLowerCase();
+    return searchable.includes(searchTerm);
+  });
   const accordionContext = `${user?.id}:${token}:${routeKey}:${period.year}:${period.month}`;
   const [expandedClubs, setExpandedClubs] = useState<{ owner: string; groups: Record<string, boolean> }>({ owner: accordionContext, groups: {} });
   const contributionGroups: { id: string; name: string; records: any[] }[] = Array.from((selectedRecords as any[]).reduce((groups, record) => {
@@ -196,7 +351,8 @@ export default function ProofOfPaymentsScreen() {
         hasImage: !record.historical_only,
         proofVersion: record.proof_version,
         declineReason: record.proof_decline_reason,
-        canDelete: record.proof_delete_eligible
+        canDelete: record.proof_delete_eligible,
+        referenceNumber: record.payment_reference || record.reference_number || ''
       })));
     } catch (error: any) {
       if (!screenActive.current || sequence !== proofSequence.current || latestContext.current !== key) return;
@@ -297,21 +453,23 @@ export default function ProofOfPaymentsScreen() {
     ]);
   };
 
-  const fetchClubs = async () => {
+  const fetchClubs = useCallback(async () => {
     const context = requestContext;
     if (latestContext.current !== context) return;
     if (!screenActive.current || !user?.id || !token || clubDiscovery.current?.context === context) return;
-    if (clubsOwner === context && clubs.length > 0) return;
+    if (clubsOwner === context && !clubsErrorRef.current) return;
     const ticket = ++discoverySequence.current;
     clubDiscovery.current = { context, ticket };
     setClubsOwner(context);
     setClubs([]);
+    setClubsError(false);
     setLoadingClubs(true);
     try {
       const response = await axios.get(`${API_URL}/api/member/dashboard/${user?.id}`, {
         headers: { Authorization: `Bearer ${token}` }, timeout: 15000,
       });
       if (!screenActive.current || latestContext.current !== context || discoverySequence.current !== ticket) return;
+      if (!Array.isArray(response.data?.clubs)) throw new Error('Invalid club dashboard response');
       const availableClubs = response.data.clubs.map((club: any) => ({
         id: club.id,
         name: club.name,
@@ -321,15 +479,21 @@ export default function ProofOfPaymentsScreen() {
         contribution_mode: club.contribution_mode,
       }));
       setClubs(availableClubs);
+      setClubsError(false);
     } catch (error) {
       if (!screenActive.current || latestContext.current !== context || discoverySequence.current !== ticket) return;
       console.error('Error fetching clubs:', error);
       setClubs([]);
+      setClubsError(true);
     } finally {
       if (clubDiscovery.current?.ticket === ticket) clubDiscovery.current = null;
       if (screenActive.current && latestContext.current === context && discoverySequence.current === ticket) setLoadingClubs(false);
     }
-  };
+  }, [API_URL, requestContext, user?.id, token, clubsOwner]);
+
+  useFocusEffect(useCallback(() => {
+    if (!clubScoped) void fetchClubs();
+  }, [clubScoped, fetchClubs]));
 
   const handleUploadPress = async () => {
     if (proofReadFailed.current || proofsError || latestAction.current !== actionContext || !screenActive.current || !routeReady || uploadPending.current) return;
@@ -617,6 +781,81 @@ export default function ProofOfPaymentsScreen() {
     }
   };
 
+  const handleGenerateMemberStatement = async () => {
+    if (reportGenerating) return;
+    if (!reportRange) {
+      setReportError('Please enter a valid custom date range.');
+      return;
+    }
+
+    const periodLabel = reportPeriod === 'custom'
+      ? `${reportStartDate} to ${reportEndDate}`
+      : reportPeriod === 'weekly' ? 'Current week (Monday to Sunday)'
+      : reportPeriod === 'monthly' ? 'Current calendar month'
+      : 'Current calendar year';
+
+    const selectedClubName = reportGroup === 'all'
+      ? (clubScoped ? 'This club' : 'All clubs')
+      : reportClubOptions.find(club => club.id === reportGroup)?.name || 'Selected club';
+
+    const statusLabel = reportStatus === 'all' ? 'All activity statuses'
+      : reportStatus === 'confirmed' ? 'Confirmed payments'
+      : reportStatus === 'awaiting_confirmation' ? 'Awaiting confirmation'
+      : 'Declined proofs';
+
+    const clubs: MemberStatementClub[] = reportClubSummaries.map(club => ({
+      id: club.id,
+      name: club.name,
+      confirmedTotal: club.confirmedTotal,
+      outstandingTotal: club.outstandingTotal,
+      activities: club.activities.map(({ record, status, activityDate }) => ({
+        contributionPeriod: new Date(Number(record.year), Number(record.month) - 1, 1)
+          .toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' }),
+        status: status === 'confirmed' ? 'Confirmed'
+          : status === 'awaiting_confirmation' ? 'Awaiting confirmation' : 'Declined proof',
+        expectedAmount: Number(record.expected_amount ?? record.amount_due) || 0,
+        confirmedAmount: Number(record.confirmed_amount) || 0,
+        outstandingAmount: Number(record.outstanding_amount) || 0,
+        membershipReference: record.payment_reference || null,
+        referenceNumber: record.reference_number && record.reference_number !== record.payment_reference ? record.reference_number : null,
+        activityDate: activityDate ? activityDate.toISOString() : null,
+        submittedDate: record.payment_date || null,
+        confirmationDate: record.confirmation_date || null,
+      })),
+    }));
+
+    if (!clubs.length) {
+      setReportError('There are no club contribution records available for this report.');
+      return;
+    }
+
+    setReportGenerating(true);
+    setReportError(reportUndatedActivityCount
+      ? `${reportUndatedActivityCount} activity record(s) have no valid activity date and will be excluded.`
+      : null);
+
+    try {
+      const data: MemberStatementData = {
+        memberName: user?.full_name?.trim() || 'Clubvel member',
+        generatedDate: new Date().toLocaleDateString('en-ZA'),
+        periodLabel,
+        filtersLabel: `${selectedClubName} • ${statusLabel}`,
+        clubs,
+      };
+      const generated = await generateMemberStatementPDF(data);
+      if (!generated.success || !generated.uri) {
+        Alert.alert('Unable to generate statement', generated.message);
+        return;
+      }
+      const shared = await sharePDFReport(generated.uri);
+      if (!shared.success) Alert.alert('Statement generated', shared.message);
+    } catch {
+      Alert.alert('Unable to generate statement', 'Please try again. Your contribution records have not been changed.');
+    } finally {
+      setReportGenerating(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <ProfilePhotoViewer visible={photoExpanded} photoUri={user?.profile_photo} displayName={user?.full_name} onClose={() => setPhotoExpanded(false)} />
@@ -700,12 +939,21 @@ export default function ProofOfPaymentsScreen() {
               {expandedPaymentsMenu === 'upload' ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}
             </Text>
             <Text accessibilityRole="button" onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-              {expandedPaymentsMenu === 'upload' ? 'CLOSE MENU' : '3 OPTIONS'}
+              {expandedPaymentsMenu === 'upload' ? 'CLOSE MENU' : '4 OPTIONS'}
             </Text>
           </View>
         </View>
         {expandedPaymentsMenu === 'upload' && (
-          <View style={{ backgroundColor: '#343A40' }}>
+          <Modal visible transparent animationType="fade" onRequestClose={() => setExpandedPaymentsMenu(null)}>
+            <View style={[styles.destinationOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>
+              <View style={[styles.destinationCard, { width: '100%', height: 'auto', minHeight: 0, maxHeight: '88%' }]}>
+                <View style={styles.destinationHeader}>
+                  <Text style={styles.destinationTitle}>Payments</Text>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close payment actions" onPress={() => setExpandedPaymentsMenu(null)} style={styles.destinationClose}>
+                    <Ionicons name="close" size={22} color={Colors.white} />
+                  </TouchableOpacity>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, padding: 16 }}>
             <TouchableOpacity
               accessibilityRole="button"
               disabled={uploading || invalidPeriod}
@@ -713,10 +961,10 @@ export default function ProofOfPaymentsScreen() {
                 setExpandedPaymentsMenu(null);
                 handleUploadPress();
               }}
-              style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.18)' }}
+              style={{ width: '48%', minHeight: 124, borderRadius: 16, backgroundColor: '#DD6542', alignItems: 'center', justifyContent: 'center', padding: 12, opacity: uploading || invalidPeriod ? 0.45 : 1 }}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Upload Proof of Payment</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              <Ionicons name="cloud-upload-outline" size={27} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>Upload Proof of Payment</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -724,24 +972,41 @@ export default function ProofOfPaymentsScreen() {
                 setExpandedPaymentsMenu('contributions');
                 if (!clubScoped) void fetchClubs();
               }}
-              style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.18)' }}
+              style={{ width: '48%', minHeight: 124, borderRadius: 16, backgroundColor: '#66708A', alignItems: 'center', justifyContent: 'center', padding: 12 }}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>My Contributions</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              <Ionicons name="wallet-outline" size={27} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>My Contributions</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => setExpandedPaymentsMenu('proofs')}
-              style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+              style={{ width: '48%', minHeight: 124, borderRadius: 16, backgroundColor: '#CA374B', alignItems: 'center', justifyContent: 'center', padding: 12 }}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>My Proof of Payments</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              <Ionicons name="document-text-outline" size={27} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>My Proof of Payments</Text>
             </TouchableOpacity>
-          </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="My Payment Reports"
+              onPress={() => {
+                setReportError(null);
+                setReportGroup('all');
+                setExpandedPaymentsMenu('reports');
+              }}
+              style={{ width: '48%', minHeight: 124, borderRadius: 16, backgroundColor: '#E4C245', alignItems: 'center', justifyContent: 'center', padding: 12 }}
+            >
+              <Ionicons name="bar-chart-outline" size={27} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>My Payment Reports</Text>
+            </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
         )}
 
-        <HomeSponsoredCard />
-        <ClubvelSpotlight homeBackgroundColor="#343A40" />
+        <ClubvelSpotlight placement="member_payments" />
+        <AdBanner fullWidth charcoal />
+
 
         {expandedPaymentsMenu === 'contributions' && <Modal visible transparent animationType="fade" onRequestClose={() => setExpandedPaymentsMenu(null)}>
           <View style={styles.destinationOverlay}>
@@ -853,6 +1118,17 @@ export default function ProofOfPaymentsScreen() {
           <View>
         {/* Summary Card */}
         {loadedProofContext === requestContext && !proofsError && <>
+        <TextInput
+          accessibilityLabel="Search proof of payments"
+          placeholder="Search club, reference, amount, date or period"
+          placeholderTextColor={Colors.textMuted}
+          value={proofSearch}
+          onChangeText={setProofSearch}
+          style={styles.proofSearchInput}
+          returnKeyType="search"
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+        />
         <View style={styles.summaryCard}>
           <View style={styles.summaryRow}>
             <TouchableOpacity style={styles.summaryItem} accessibilityRole="button" accessibilityLabel="Show total proofs" accessibilityState={{ selected: proofFilter === 'all' }} activeOpacity={0.75} onPress={() => setProofFilter('all')}>
@@ -890,7 +1166,7 @@ export default function ProofOfPaymentsScreen() {
           <Text style={styles.sectionTitle}>Proofs of Payment</Text>
           {proofFilter !== 'all' && <View>
             <Text accessibilityLiveRegion="polite">Showing {proofFilter === 'confirmed' ? 'confirmed' : proofFilter === 'proof_uploaded' ? 'pending review' : proofFilter === 'proof_declined' ? 'declined' : 'other status'} proofs ({visibleProofs.length})</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Show all proofs" onPress={() => setProofFilter('all')}><Text style={styles.viewProofText}>Show all</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Show all proofs" onPress={() => { setProofFilter('all'); setProofSearch(''); }}><Text style={styles.viewProofText}>Show all</Text></TouchableOpacity>
           </View>}
 
           {proofsError ? (
@@ -905,8 +1181,8 @@ export default function ProofOfPaymentsScreen() {
           ) : visibleProofs.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="document-text-outline" size={48} color={Colors.textMuted} />
-              <Text style={styles.emptyStateText}>{proofFilter === 'all' ? 'No proofs uploaded yet' : 'No proofs match this filter'}</Text>
-              {proofFilter === 'all' && <Text style={styles.emptyStateSubtext}>Tap the button above to upload your first proof</Text>}
+              <Text style={styles.emptyStateText}>{proofSearch.trim() ? 'No proofs match your search' : proofFilter === 'all' ? 'No proofs uploaded yet' : 'No proofs match this filter'}</Text>
+              {proofFilter === 'all' && !proofSearch.trim() && <Text style={styles.emptyStateSubtext}>Tap the button above to upload your first proof</Text>}
             </View>
           ) : (
             visibleProofs.map((proof) => (
@@ -929,6 +1205,10 @@ export default function ProofOfPaymentsScreen() {
                     <Text style={styles.proofDetailLabel}>Uploaded:</Text>
                     <Text style={styles.proofDetailValue}>{proof.uploadDate ? new Date(proof.uploadDate).toLocaleDateString() : 'Not recorded'}</Text>
                   </View>
+                  {!!proof.referenceNumber && <View style={styles.proofDetailRow}>
+                    <Text style={styles.proofDetailLabel}>Payment reference:</Text>
+                    <Text style={styles.proofDetailValue}>{proof.referenceNumber}</Text>
+                  </View>}
                 </View>
 
 
@@ -976,6 +1256,254 @@ export default function ProofOfPaymentsScreen() {
             </View>
           </View>
         </Modal>}
+
+        <Modal
+          visible={expandedPaymentsMenu === 'reports'}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setExpandedPaymentsMenu(null)}
+        >
+          <View style={styles.destinationOverlay}>
+            <View style={styles.destinationCard}>
+              <View style={styles.destinationHeader}>
+                <Text style={styles.destinationTitle}>My Payment Reports</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Close payment reports"
+                  onPress={() => setExpandedPaymentsMenu(null)}
+                  style={styles.destinationClose}
+                >
+                  <Ionicons name="close" size={21} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={styles.destinationScroll}
+                contentContainerStyle={styles.destinationScrollContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+                  <Text style={{ color: '#26352D', fontSize: 14, lineHeight: 20, marginBottom: 16 }}>
+                    Review your contribution activity and generate a shareable statement.
+                  </Text>
+
+                  <Text style={styles.sectionTitle}>CLUB / STOKVEL</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
+                    {!clubScoped && (
+                      <TouchableOpacity
+                        onPress={() => setReportGroup('all')}
+                        style={{
+                          paddingHorizontal: 13, paddingVertical: 9, borderRadius: 20,
+                          backgroundColor: reportGroup === 'all' ? '#E4C447' : '#FFFFFF',
+                          borderWidth: 1, borderColor: '#D8D8D8',
+                        }}
+                      >
+                        <Text style={{ color: '#26352D', fontWeight: reportGroup === 'all' ? '700' : '500' }}>All clubs</Text>
+                      </TouchableOpacity>
+                    )}
+                    {reportClubOptions.map(club => (
+                      <TouchableOpacity
+                        key={club.id}
+                        onPress={() => setReportGroup(club.id)}
+                        style={{
+                          paddingHorizontal: 13, paddingVertical: 9, borderRadius: 20,
+                          backgroundColor: reportGroup === club.id ? '#E4C447' : '#FFFFFF',
+                          borderWidth: 1, borderColor: '#D8D8D8',
+                        }}
+                      >
+                        <Text style={{ color: '#26352D', fontWeight: reportGroup === club.id ? '700' : '500' }}>
+                          {club.name}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <Text style={styles.sectionTitle}>REPORTING PERIOD</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                    {([
+                      ['weekly', 'Weekly'],
+                      ['monthly', 'Monthly'],
+                      ['yearly', 'Yearly'],
+                      ['custom', 'Custom'],
+                    ] as [MemberReportPeriod, string][]).map(([value, label]) => (
+                      <TouchableOpacity
+                        key={value}
+                        onPress={() => setReportPeriod(value)}
+                        style={{
+                          paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20,
+                          backgroundColor: reportPeriod === value ? '#26352D' : '#FFFFFF',
+                          borderWidth: 1, borderColor: reportPeriod === value ? '#26352D' : '#D8D8D8',
+                        }}
+                      >
+                        <Text style={{ color: reportPeriod === value ? '#FFFFFF' : '#26352D', fontWeight: '600' }}>
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {reportPeriod === 'custom' && (
+                    <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: '#58615B', fontSize: 12, marginBottom: 5 }}>From (YYYY-MM-DD)</Text>
+                        <TextInput
+                          value={reportStartDate}
+                          onChangeText={setReportStartDate}
+                          placeholder="2026-11-01"
+                          keyboardType="numbers-and-punctuation"
+                          style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D8D8D8', borderRadius: 9, padding: 10, color: '#26352D' }}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: '#58615B', fontSize: 12, marginBottom: 5 }}>To (YYYY-MM-DD)</Text>
+                        <TextInput
+                          value={reportEndDate}
+                          onChangeText={setReportEndDate}
+                          placeholder="2026-11-27"
+                          keyboardType="numbers-and-punctuation"
+                          style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D8D8D8', borderRadius: 9, padding: 10, color: '#26352D' }}
+                        />
+                      </View>
+                    </View>
+                  )}
+
+                  <Text style={styles.sectionTitle}>ACTIVITY STATUS</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
+                    {([
+                      ['all', 'All'],
+                      ['confirmed', 'Confirmed'],
+                      ['awaiting_confirmation', 'Awaiting confirmation'],
+                      ['proof_declined', 'Declined'],
+                    ] as [MemberReportStatus, string][]).map(([value, label]) => (
+                      <TouchableOpacity
+                        key={value}
+                        onPress={() => setReportStatus(value)}
+                        style={{
+                          paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18,
+                          backgroundColor: reportStatus === value ? '#E4C447' : '#FFFFFF',
+                          borderWidth: 1, borderColor: '#D8D8D8',
+                        }}
+                      >
+                        <Text style={{ color: '#26352D', fontSize: 12, fontWeight: reportStatus === value ? '700' : '500' }}>
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 13, marginBottom: 16, borderWidth: 1, borderColor: '#E4E4E4' }}>
+                    <Text style={{ color: '#26352D', fontSize: 14, fontWeight: '700', marginBottom: 5 }}>
+                      {reportPeriod === 'custom'
+                        ? `${reportStartDate} to ${reportEndDate}`
+                        : reportPeriod === 'weekly' ? 'Current week'
+                        : reportPeriod === 'monthly' ? 'Current calendar month' : 'Current calendar year'}
+                    </Text>
+                    <Text style={{ color: '#68716B', fontSize: 12 }}>
+                      Confirmed activity is dated by treasurer confirmation. Pending and declined proof activity is dated by proof submission.
+                    </Text>
+                  </View>
+
+                  <Text style={styles.sectionTitle}>REPORT SUMMARY</Text>
+                  {!reportClubSummaries.length ? (
+                    <View style={{ padding: 18, backgroundColor: '#FFFFFF', borderRadius: 12, marginBottom: 16 }}>
+                      <Text style={{ color: '#68716B', textAlign: 'center' }}>
+                        No club contribution records are available.
+                      </Text>
+                    </View>
+                  ) : reportClubSummaries.map(club => (
+                    <View
+                      key={club.id}
+                      style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: '#E4E4E4' }}
+                    >
+                      <Text style={{ color: '#26352D', fontSize: 15, fontWeight: '700', marginBottom: 12 }}>
+                        {club.name}
+                      </Text>
+
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+                        <Text style={{ color: '#58615B', fontSize: 12, flex: 1 }}>Confirmed in period</Text>
+                        <Text style={{ color: '#26352D', fontWeight: '700' }}>{paymentMoney(club.confirmedTotal)}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <Text style={{ color: '#58615B', fontSize: 12, flex: 1 }}>Current outstanding (not a payment)</Text>
+                        <Text style={{ color: '#26352D', fontWeight: '700' }}>{paymentMoney(club.outstandingTotal)}</Text>
+                      </View>
+
+                      <View style={{ borderTopWidth: 1, borderTopColor: '#ECECEC', paddingTop: 10 }}>
+                        <Text style={{ color: '#26352D', fontSize: 13, fontWeight: '700', marginBottom: 8 }}>
+                          Activity ({club.activities.length})
+                        </Text>
+                        {!club.activities.length ? (
+                          <Text style={{ color: '#68716B', fontSize: 12 }}>
+                            No matching payment or proof activity in this period.
+                          </Text>
+                        ) : club.activities.map((item, index) => (
+                          <View key={`${item.record.contribution_id || item.record.group_id}-${index}`} style={{ paddingVertical: 8, borderBottomWidth: index === club.activities.length - 1 ? 0 : 1, borderBottomColor: '#F0F0F0' }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                              <Text style={{ color: '#26352D', fontWeight: '600', fontSize: 12, flex: 1 }}>
+                                {new Date(Number(item.record.year), Number(item.record.month) - 1, 1)
+                                  .toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}
+                              </Text>
+                              <Text style={{ color: item.status === 'confirmed' ? '#26352D' : '#8A6330', fontSize: 11, fontWeight: '700' }}>
+                                {item.status === 'confirmed' ? 'Confirmed'
+                                  : item.status === 'awaiting_confirmation' ? 'Awaiting confirmation' : 'Declined'}
+                              </Text>
+                            </View>
+                            <Text style={{ color: '#68716B', fontSize: 11, marginTop: 4 }}>
+                              Activity date: {reportDateLabel(item.activityDate?.toISOString())}
+                            </Text>
+                            {item.record.payment_reference ? (
+                              <Text style={{ color: '#68716B', fontSize: 11, marginTop: 3 }}>
+                                Member reference: {item.record.payment_reference}
+                              </Text>
+                            ) : null}
+                            {item.record.reference_number ? (
+                              <Text style={{ color: '#68716B', fontSize: 11, marginTop: 3 }}>
+                                Proof reference: {item.record.reference_number}
+                              </Text>
+                            ) : null}
+                            <Text style={{ color: '#26352D', fontSize: 12, marginTop: 4 }}>
+                              {item.status === 'confirmed'
+                                ? `Confirmed: ${paymentMoney(Number(item.record.confirmed_amount) || 0)}`
+                                : item.status === 'awaiting_confirmation'
+                                  ? 'Proof submitted; awaiting treasurer confirmation'
+                                  : 'Proof declined; no confirmed payment recorded'}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ))}
+
+                  {reportError ? (
+                    <Text style={{ color: '#8A6330', fontSize: 12, marginBottom: 12 }}>
+                      {reportError}
+                    </Text>
+                  ) : null}
+
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Generate and share PDF payment statement"
+                    disabled={reportGenerating || !reportRange || !reportClubSummaries.length}
+                    onPress={handleGenerateMemberStatement}
+                    style={{
+                      backgroundColor: reportGenerating || !reportRange || !reportClubSummaries.length ? '#A7AAA7' : '#26352D',
+                      borderRadius: 11, paddingVertical: 15, paddingHorizontal: 16,
+                      flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+                      marginBottom: 20,
+                    }}
+                  >
+                    {reportGenerating
+                      ? <ActivityIndicator color="#FFFFFF" />
+                      : <Ionicons name="document-text-outline" size={19} color="#FFFFFF" />}
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', marginLeft: 9 }}>
+                      {reportGenerating ? 'Preparing statement…' : 'Generate & Share PDF'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
 
       </ScrollView>
 
@@ -1201,7 +1729,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#C96B45',
+    backgroundColor: '#DD6542',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1374,6 +1902,17 @@ const styles = StyleSheet.create({
   proofMonth: {
     fontSize: 12,
     color: Colors.textSecondary,
+  },
+  proofSearchInput: {
+    minHeight: 46,
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.white,
+    color: Colors.textPrimary,
+    fontSize: 14,
   },
   proofDetails: {
     paddingVertical: 8,

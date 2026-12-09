@@ -1,85 +1,428 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, StatusBar, Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
+  StatusBar,
+  FlatList,
+  Dimensions,
+  ListRenderItemInfo,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { spotlightFeedCampaigns, type CampaignPlacement, type SpotlightFeedCampaign } from '../services/adCampaigns';
 
-export default function ClubvelSpotlight({ homeBackgroundColor }: { homeBackgroundColor?: string }) {
-  const [showPreview, setShowPreview] = useState(false);
-  const [showEarnDetails, setShowEarnDetails] = useState(false);
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+const FEED_HEADER_HEIGHT = 58;
+const FEED_PAGE_HEIGHT = SCREEN_HEIGHT - FEED_HEADER_HEIGHT;
+
+type SpotlightVideoProps = {
+  source: string | number;
+  isActive: boolean;
+  muted: boolean;
+};
+
+function SpotlightVideo({ source, isActive, muted }: SpotlightVideoProps) {
+  const player = useVideoPlayer(source, videoPlayer => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = muted;
+  });
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [player, muted]);
+
+  useEffect(() => {
+    if (isActive) {
+      player.play();
+    } else {
+      player.pause();
+    }
+
+    return () => {
+      player.pause();
+    };
+  }, [player, isActive]);
+
+  return (
+    <VideoView
+      player={player}
+      style={styles.video}
+      contentFit="cover"
+      nativeControls={false}
+      playsInline
+    />
+  );
+}
+
+export default function ClubvelSpotlight({
+  placement = 'member_home',
+}: {
+  placement?: CampaignPlacement;
+}) {
+  const [showFeed, setShowFeed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [muted, setMuted] = useState(true);
+  const spotlightItems = spotlightFeedCampaigns.filter(item =>
+    item.placements.includes(placement)
+  );
+
+  const renderItem = ({ item, index }: ListRenderItemInfo<SpotlightFeedCampaign>) => (
+    <View style={[styles.feedPage, { height: FEED_PAGE_HEIGHT }]}>
+      <View style={[styles.creative, { backgroundColor: item.backgroundColor }]}>
+        {item.videoSource !== undefined && item.videoSource !== null ? (
+          <SpotlightVideo
+            source={item.videoSource}
+            isActive={showFeed && index === activeIndex}
+            muted={muted}
+          />
+        ) : (
+          <>
+            <View style={styles.demoMark}>
+              <Ionicons name="play" size={34} color="#FFFFFF" />
+            </View>
+            <Text style={styles.videoUnavailable}>{item.label}</Text>
+          </>
+        )}
+        <Text style={styles.advertiser}>{item.advertiser}</Text>
+        <Text style={styles.eyebrow}>{item.eyebrow}</Text>
+        <Text style={styles.headline}>{item.headline}</Text>
+        <Text style={styles.description}>{item.description}</Text>
+        <Text style={styles.demoNotice}>{item.disclaimer}</Text>
+      </View>
+
+      <View style={styles.feedBottom}>
+        <View style={styles.feedMeta}>
+          <View style={styles.sponsoredPill}>
+            <Text style={styles.sponsoredText}>{item.status === 'demo' ? 'SPONSORED · DEMO' : 'SPONSORED'}</Text>
+          </View>
+          <Text style={styles.feedCounter}>{index + 1} / {spotlightItems.length}</Text>
+        </View>
+        <Text style={styles.feedTitle}>{item.headline.replace('\n', ' ')}</Text>
+        <Text style={styles.feedDescription}>{item.description}</Text>
+        <TouchableOpacity
+          style={styles.ctaButton}
+          onPress={() => setShowFeed(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close demo advertisement"
+        >
+          <Text style={styles.ctaText}>CLOSE DEMO</Text>
+          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   return (
     <>
-      <View style={[styles.card, homeBackgroundColor ? { backgroundColor: homeBackgroundColor } : null]} accessibilityLabel="Clubvel Spotlight video advertising preview">
+      <View style={styles.card} accessibilityLabel="Clubvel Spotlight sponsored video feed">
         <View style={styles.topRow}>
           <Text style={styles.sectionTitle}>CLUBVEL SPOTLIGHT</Text>
-          <Text style={styles.preview}>PREVIEW</Text>
+          <Text style={styles.preview}>SPONSORED STORIES</Text>
         </View>
-        <TouchableOpacity style={styles.feature} onPress={() => setShowPreview(true)} accessibilityRole="button" accessibilityLabel="Preview sponsored video">
-          <View style={styles.playCircle}><Ionicons name="play" size={20} color="#FFFFFF" /></View>
-          <Text style={styles.featureTitle}>Stories, offers and{ '\n' }opportunities</Text>
+        <TouchableOpacity
+          style={styles.feature}
+          onPress={() => {
+            setActiveIndex(0);
+            setShowFeed(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Open Clubvel Spotlight sponsored video feed"
+        >
+          <View style={styles.playCircle}>
+            <Ionicons name="play" size={20} color="#FFFFFF" />
+          </View>
+          <View style={styles.featureCopy}>
+            <Text style={styles.featureTitle}>Stories, offers and opportunities</Text>
+            <Text style={styles.featureSubtitle}>Explore sponsored videos on Clubvel</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.earnRow} onPress={() => setShowEarnDetails(value => !value)} accessibilityRole="button" accessibilityLabel="Learn about airtime and data rewards">
-          <Text style={styles.earnTitle}>Watch &amp; Earn</Text>
-          <Text style={styles.comingSoon}>COMING SOON</Text>
-        </TouchableOpacity>
-        {showEarnDetails && <Text style={styles.details}>Watch eligible sponsored videos to earn airtime or mobile data when rewards become available. Advertising and reward fulfilment are not connected yet.</Text>}
       </View>
-      <Modal visible={showPreview} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setShowPreview(false)}>
+
+      <Modal
+        visible={showFeed}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowFeed(false)}
+      >
         <StatusBar barStyle="light-content" backgroundColor="#10151D" />
         <View style={styles.fullScreen}>
           <View style={styles.modalTopBar}>
-            <TouchableOpacity onPress={() => setShowPreview(false)} accessibilityRole="button" accessibilityLabel="Close sponsored video preview" style={styles.closeButton}><Ionicons name="close" size={28} color="#FFFFFF" /></TouchableOpacity>
-            <Text style={styles.adIndicator}>ADVERTISEMENT · PREVIEW</Text><View style={styles.closeButton} />
+            <TouchableOpacity
+              onPress={() => setShowFeed(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close Spotlight"
+              style={styles.closeButton}
+            >
+              <Ionicons name="close" size={28} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Text style={styles.feedHeader}>CLUBVEL SPOTLIGHT</Text>
+            <TouchableOpacity
+              onPress={() => setMuted(value => !value)}
+              accessibilityRole="button"
+              accessibilityLabel={muted ? 'Unmute videos' : 'Mute videos'}
+              style={styles.closeButton}
+            >
+              <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={22} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-          <View style={styles.creative}>
-            <View style={styles.brandMark}><Ionicons name="leaf" size={27} color="#FFFFFF" /></View>
-            <Text style={styles.brandName}>YOUR BRAND HERE</Text>
-            <Text style={styles.creativeEyebrow}>A SPONSORED MESSAGE</Text>
-            <Text style={styles.creativeHeadline}>Small steps today.{ '\n' }More possibilities tomorrow.</Text>
-            <Text style={styles.creativeBody}>Discover products and services designed to support your goals.</Text>
-            <View style={styles.mockVideo}><Ionicons name="play-circle-outline" size={58} color="#FFFFFF" /><Text style={styles.mockVideoText}>VIDEO CREATIVE PLACEHOLDER</Text><Text style={styles.mockVideoSubtext}>Real advertiser video will appear here</Text></View>
-            <Text style={styles.sponsorFootnote}>Sample creative only. No advertiser is connected.</Text>
-          </View>
-          <View style={styles.bottomPanel}>
-            <Text style={styles.bottomTitle}>Discover something useful</Text>
-            <Text style={styles.bottomDescription}>Sponsored offers may open an advertiser&apos;s page when live campaigns are connected.</Text>
-            <TouchableOpacity style={styles.ctaButton} onPress={() => Alert.alert('Preview only', 'Advertiser links are not connected yet.')} accessibilityRole="button"><Text style={styles.ctaText}>LEARN MORE</Text><Ionicons name="arrow-forward" size={19} color="#FFFFFF" /></TouchableOpacity>
-            <TouchableOpacity style={styles.closePreviewButton} onPress={() => setShowPreview(false)} accessibilityRole="button"><Text style={styles.closePreviewText}>Close preview</Text></TouchableOpacity>
-          </View>
+
+          {spotlightItems.length > 0 ? (
+            <FlatList
+              data={spotlightItems}
+              renderItem={renderItem}
+              keyExtractor={item => item.id}
+              pagingEnabled
+              showsVerticalScrollIndicator={false}
+              getItemLayout={(_, index) => ({
+                length: FEED_PAGE_HEIGHT,
+                offset: FEED_PAGE_HEIGHT * index,
+                index,
+              })}
+              onMomentumScrollEnd={event => {
+                const nextIndex = Math.round(
+                  event.nativeEvent.contentOffset.y / FEED_PAGE_HEIGHT
+                );
+                setActiveIndex(nextIndex);
+              }}
+            />
+          ) : (
+            <View style={styles.emptyFeed}>
+              <Ionicons name="videocam-outline" size={38} color="#AEB8C4" />
+              <Text style={styles.emptyFeedTitle}>No sponsored stories yet</Text>
+              <Text style={styles.emptyFeedDescription}>
+                There are currently no campaigns available in this section. Check back soon.
+              </Text>
+            </View>
+          )}
         </View>
       </Modal>
     </>
   );
 }
+
 const styles = StyleSheet.create({
-  card: { margin: 0, paddingHorizontal: 20, paddingTop: 17, paddingBottom: 15, backgroundColor: '#586A55' },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 13 },
-  sectionTitle: { color: '#E6E9DF', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  preview: { color: '#E6E9DF', fontSize: 9, fontWeight: '700', letterSpacing: 0.8 },
-  feature: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 62 },
-  playCircle: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center' },
-  featureTitle: { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontWeight: '500', flex: 1 },
-  earnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.18)' },
-  earnTitle: { color: '#FFFFFF', fontSize: 11, fontWeight: '500' },
-  comingSoon: { color: '#E6E9DF', fontSize: 9, fontWeight: '700', letterSpacing: 0.8 },
-  details: { color: '#FFFFFF', fontSize: 11, lineHeight: 16, marginTop: 10 },
-  fullScreen: { flex: 1, backgroundColor: '#10151D' },
-  modalTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 },
-  closeButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  adIndicator: { color: '#D9E2F0', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
-  creative: { flex: 1, marginHorizontal: 16, marginBottom: 12, borderRadius: 20, padding: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#073B53' },
-  brandMark: { width: 56, height: 56, borderRadius: 18, backgroundColor: '#F58220', alignItems: 'center', justifyContent: 'center' },
-  brandName: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginTop: 10 },
-  creativeEyebrow: { color: '#FFD0A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, marginTop: 30, textAlign: 'center' },
-  creativeHeadline: { color: '#FFFFFF', fontSize: 29, lineHeight: 36, fontWeight: '800', textAlign: 'center', marginTop: 12 },
-  creativeBody: { color: '#E0EAF0', fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 12 },
-  mockVideo: { alignSelf: 'stretch', minHeight: 150, marginTop: 26, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.22)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', padding: 14 },
-  mockVideoText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 1, marginTop: 8, textAlign: 'center' },
-  mockVideoSubtext: { color: '#D9E2F0', fontSize: 11, marginTop: 5 },
-  sponsorFootnote: { color: '#D9E2F0', fontSize: 10, marginTop: 20 },
-  bottomPanel: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14 },
-  bottomTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  bottomDescription: { color: '#B9C3D1', fontSize: 12, lineHeight: 17, marginTop: 5 },
-  ctaButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 12, marginTop: 14, backgroundColor: '#F58220' },
-  ctaText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.6 },
-  closePreviewButton: { alignItems: 'center', padding: 12, marginTop: 2 },
-  closePreviewText: { color: '#D9E2F0', fontSize: 12, fontWeight: '600' },
+  card: {
+    margin: 0,
+    paddingHorizontal: 20,
+    paddingTop: 17,
+    paddingBottom: 15,
+    backgroundColor: '#D96540',
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 13,
+  },
+  sectionTitle: {
+    color: '#E6E9DF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  preview: {
+    color: '#E6E9DF',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  feature: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    minHeight: 62,
+  },
+  playCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featureCopy: {
+    flex: 1,
+  },
+  featureTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '500',
+  },
+  featureSubtitle: {
+    color: '#F5DDD5',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  fullScreen: {
+    flex: 1,
+    backgroundColor: '#10151D',
+  },
+  modalTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 10,
+  },
+  closeButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feedHeader: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  feedPage: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  creative: {
+    flex: 1,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  video: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 20,
+  },
+  demoMark: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  videoUnavailable: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textAlign: 'center',
+    marginTop: 15,
+  },
+  advertiser: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    marginTop: 25,
+  },
+  eyebrow: {
+    color: '#F2D2C4',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    textAlign: 'center',
+    marginTop: 32,
+  },
+  headline: {
+    color: '#FFFFFF',
+    fontSize: 30,
+    lineHeight: 38,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginTop: 14,
+  },
+  description: {
+    color: '#F0E9E5',
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+    marginTop: 15,
+  },
+  demoNotice: {
+    color: '#E8D8D1',
+    fontSize: 10,
+    textAlign: 'center',
+    marginTop: 30,
+  },
+  feedBottom: {
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  feedMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sponsoredPill: {
+    borderWidth: 1,
+    borderColor: '#8D969F',
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  sponsoredText: {
+    color: '#E5EAF0',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  feedCounter: {
+    color: '#AEB8C4',
+    fontSize: 10,
+  },
+  feedTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 12,
+  },
+  feedDescription: {
+    color: '#C4CDD7',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 5,
+  },
+  emptyFeed: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  emptyFeedTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 16,
+  },
+  emptyFeedDescription: {
+    color: '#AEB8C4',
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  ctaButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 46,
+    borderRadius: 12,
+    marginTop: 14,
+    backgroundColor: '#D96540',
+  },
+  ctaText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
 });

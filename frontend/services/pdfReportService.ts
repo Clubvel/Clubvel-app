@@ -384,3 +384,225 @@ export const printPDFReport = async (data: ReportData): Promise<{ success: boole
     };
   }
 };
+
+
+// Member-facing payment statement. Kept separate from the treasurer report.
+export interface MemberStatementActivity {
+  contributionPeriod: string;
+  status: string;
+  expectedAmount: number;
+  confirmedAmount: number;
+  outstandingAmount: number;
+  membershipReference?: string | null;
+  referenceNumber?: string | null;
+  activityDate?: string | null;
+  submittedDate?: string | null;
+  confirmationDate?: string | null;
+}
+
+export interface MemberStatementClub {
+  id: string;
+  name: string;
+  confirmedTotal: number;
+  outstandingTotal: number;
+  activities: MemberStatementActivity[];
+}
+
+export interface MemberStatementData {
+  memberName: string;
+  generatedDate: string;
+  periodLabel: string;
+  filtersLabel: string;
+  clubs: MemberStatementClub[];
+}
+
+const escapeStatementHTML = (value: unknown): string =>
+  String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] || character);
+
+const statementCurrency = (value: number): string =>
+  formatCurrency(Number.isFinite(value) ? value : 0);
+
+const statementDate = (value?: string | null): string => {
+  if (!value) return '-';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-ZA');
+};
+
+const generateMemberStatementHTML = (data: MemberStatementData): string => {
+  const clubSections = data.clubs.map(club => {
+    const rows = club.activities.map(activity => `
+      <article class="activity">
+        <div class="activity-heading">
+          <strong>${escapeStatementHTML(activity.contributionPeriod)}</strong>
+          <span class="activity-status">${escapeStatementHTML(activity.status)}</span>
+        </div>
+        <div class="amount-grid">
+          <div><span>Expected</span><strong>${statementCurrency(activity.expectedAmount)}</strong></div>
+          <div><span>Confirmed</span><strong>${statementCurrency(activity.confirmedAmount)}</strong></div>
+          <div><span>Outstanding now</span><strong>${statementCurrency(activity.outstandingAmount)}</strong></div>
+        </div>
+        <div class="activity-details">
+          <div><span>Member reference:</span> ${escapeStatementHTML(activity.membershipReference || '-')}</div>
+          <div><span>Proof reference:</span> ${escapeStatementHTML(activity.referenceNumber || '-')}</div>
+          <div><span>Activity date:</span> ${escapeStatementHTML(statementDate(activity.activityDate))}</div>
+          <div><span>Proof submitted:</span> ${escapeStatementHTML(statementDate(activity.submittedDate))}</div>
+          <div><span>Confirmed date:</span> ${escapeStatementHTML(statementDate(activity.confirmationDate))}</div>
+        </div>
+      </article>
+    `).join('');
+
+    return `
+      <section class="club">
+        <h2>${escapeStatementHTML(club.name)}</h2>
+        <div class="totals">
+          <div><span>Confirmed</span><strong>${statementCurrency(club.confirmedTotal)}</strong></div>
+          <div><span>Current outstanding balance (not a payment)</span><strong>${statementCurrency(club.outstandingTotal)}</strong></div>
+        </div>
+        <div class="activities">
+          ${rows || '<p class="empty">No activity in this reporting period.</p>'}
+        </div>
+      </section>
+    `;
+  }).join('');
+
+  return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Clubvel Member Payment Statement</title>
+      <style>
+        * { box-sizing: border-box; }
+        body {
+          font-family: Arial, Helvetica, sans-serif;
+          color: #26352D;
+          font-size: 10px;
+          padding: 24px;
+          background: #FFFFFF;
+        }
+        header {
+          border-bottom: 4px solid #E4C447;
+          padding-bottom: 14px;
+          margin-bottom: 18px;
+        }
+        .brand { font-size: 25px; font-weight: 800; letter-spacing: .3px; }
+        h1 { font-size: 19px; margin: 14px 0 8px; }
+        h2 { font-size: 15px; margin: 0 0 10px; }
+        .muted { color: #66706B; line-height: 1.6; }
+        .meta { margin-top: 10px; }
+        .club { margin: 22px 0; page-break-inside: avoid; }
+        .totals {
+          display: flex;
+          gap: 8px;
+          margin: 10px 0;
+        }
+        .totals div {
+          flex: 1;
+          padding: 10px;
+          background: #F5F5F2;
+          border-left: 3px solid #E4C447;
+        }
+        .totals span { display: block; color: #66706B; margin-bottom: 5px; }
+        .totals strong { font-size: 12px; }
+        .activities { margin-top: 10px; }
+        .activity {
+          border: 1px solid #E5E5E5;
+          border-radius: 6px;
+          padding: 10px;
+          margin: 0 0 10px;
+          page-break-inside: avoid;
+        }
+        .activity-heading {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid #E5E5E5;
+        }
+        .activity-status { font-weight: 700; }
+        .amount-grid {
+          display: flex;
+          gap: 8px;
+          margin: 9px 0;
+        }
+        .amount-grid div {
+          flex: 1;
+          min-width: 0;
+          padding: 7px;
+          background: #F5F5F2;
+        }
+        .amount-grid span, .amount-grid strong { display: block; }
+        .amount-grid span { color: #66706B; font-size: 8px; margin-bottom: 4px; }
+        .amount-grid strong { font-size: 10px; overflow-wrap: anywhere; }
+        .activity-details {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 5px 12px;
+          overflow-wrap: anywhere;
+        }
+        .activity-details span { color: #66706B; }
+        .empty { color: #66706B; padding: 10px 0; }
+        footer {
+          border-top: 1px solid #DDDDDD;
+          margin-top: 25px;
+          padding-top: 10px;
+          color: #66706B;
+        }
+        @media print {
+          body { padding: 12px; }
+          .club { page-break-inside: avoid; }
+        }
+      </style>
+    </head>
+    <body>
+      <header>
+        <div class="brand">Clubvel</div>
+        <div class="muted">Member payment statement</div>
+        <h1>My Payment Report</h1>
+        <div><strong>Member:</strong> ${escapeStatementHTML(data.memberName)}</div>
+        <div class="meta muted">
+          <div><strong>Reporting period:</strong> ${escapeStatementHTML(data.periodLabel)}</div>
+          <div><strong>Filters:</strong> ${escapeStatementHTML(data.filtersLabel)}</div>
+          <div><strong>Generated:</strong> ${escapeStatementHTML(data.generatedDate)}</div>
+        </div>
+      </header>
+
+      ${clubSections || '<p>No contribution activity was found for the selected filters.</p>'}
+
+      <footer>
+        This statement was generated by Clubvel from the member contribution records available at the time of generation.
+        Proofs awaiting treasurer confirmation are shown by status and are not counted as confirmed payments.
+        Contribution periods are accounting periods and are not necessarily transaction dates.
+      </footer>
+    </body>
+    </html>
+  `;
+};
+
+export const generateMemberStatementPDF = async (
+  data: MemberStatementData
+): Promise<{ success: boolean; message: string; uri?: string }> => {
+  try {
+    const html = generateMemberStatementHTML(data);
+    const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+    return {
+      success: true,
+      message: 'Member statement generated successfully',
+      uri,
+    };
+  } catch (error) {
+    console.error('Member statement PDF generation error:', error);
+    return {
+      success: false,
+      message: `Failed to generate member statement: ${error}`,
+    };
+  }
+};

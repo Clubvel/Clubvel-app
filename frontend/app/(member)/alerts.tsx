@@ -12,7 +12,6 @@ import { format } from 'date-fns';
 import { AdBanner } from '../../components/AdBanner';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 
-import HomeSponsoredCard from '../../components/HomeSponsoredCard';
 interface Club {
   id: string;
   name: string;
@@ -285,8 +284,16 @@ export default function AlertsScreen() {
               </View>
             </View>
             {alertsMenuExpanded && (
-              <View style={{ marginHorizontal: -16 }}>
-              <View style={{ backgroundColor: '#343A40' }}>
+              <Modal visible transparent animationType="fade" onRequestClose={() => setAlertsMenuExpanded(false)}>
+                <View style={[styles.destinationOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>
+                  <View style={[styles.destinationCard, { width: '100%', height: 'auto', minHeight: 0, maxHeight: '88%' }]}>
+                    <View style={styles.destinationHeader}>
+                      <Text style={styles.destinationTitle}>Alerts</Text>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close alert actions" onPress={() => setAlertsMenuExpanded(false)} style={styles.destinationClose}>
+                        <Ionicons name="close" size={22} color={Colors.white} />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10, padding: 16 }}>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityState={{ expanded: myAlertsExpanded }}
@@ -295,10 +302,10 @@ export default function AlertsScreen() {
                     setChatsExpanded(false);
                     setAlertsMenuExpanded(false);
                   }}
-                  style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+                  style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#66708A', alignItems: 'center', justifyContent: 'center', padding: 12 }}
                 >
-                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>My Alerts</Text>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                  <Ionicons name="notifications-outline" size={29} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>My Alerts</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -308,18 +315,20 @@ export default function AlertsScreen() {
                     setMyAlertsExpanded(false);
                     setAlertsMenuExpanded(false);
                   }}
-                  style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#596168' }}
+                  style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#CA374B', alignItems: 'center', justifyContent: 'center', padding: 12 }}
                 >
-                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Chats</Text>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                  <Ionicons name="chatbubble-ellipses-outline" size={29} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>Chats</Text>
                 </TouchableOpacity>
-              </View>
-              </View>
+                    </View>
+                  </View>
+                </View>
+              </Modal>
             )}
 
             <View style={{ marginHorizontal: -16 }}>
-              <HomeSponsoredCard />
-              <ClubvelSpotlight homeBackgroundColor="#343A40" />
+              <ClubvelSpotlight placement="member_community" />
+              <AdBanner fullWidth charcoal />
             </View>
 
             {chatsExpanded && (
@@ -554,7 +563,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#C96B45',
+    backgroundColor: '#DD6542',
     alignItems: 'center',
     justifyContent: 'center',
   },

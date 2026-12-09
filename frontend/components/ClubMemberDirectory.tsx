@@ -1,4 +1,5 @@
 import ProfilePhotoFrame from './ProfilePhotoFrame';
+import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -9,7 +10,7 @@ import ProfilePhotoViewer from './ProfilePhotoViewer';
 import { directoryMobile, directoryContactUrl } from '../services/directoryContact';
 
 type DirectoryMember = { id: string; name: string; profile_photo: string | null; role: string; phone_visibility?: 'shared' | 'private' | 'unavailable'; phone_number?: string | null };
-type Props = { compact?: boolean; onViewAll?: () => void; groupId?: string; search?: string; renderDetails?: (memberId: string) => React.ReactNode };
+type Props = { compact?: boolean; onViewAll?: () => void; groupId?: string; search?: string; hideHeading?: boolean; renderDetails?: (memberId: string) => React.ReactNode };
 const roleLabel = (role: string) => role === 'admin' ? 'Admin' : role === 'treasurer' ? 'Treasurer' : 'Member';
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'M';
 
@@ -25,7 +26,7 @@ export function directoryPhotoUri(value: string | null | undefined): string | nu
   return mime ? `data:image/${mime};base64,${encoded}` : null;
 }
 
-export default function ClubMemberDirectory({ compact = false, onViewAll, groupId, search = '', renderDetails }: Props) {
+export default function ClubMemberDirectory({ compact = false, onViewAll, groupId, search = '', hideHeading = false, renderDetails }: Props) {
   const { user, token } = useAuth();
   const context = `${user?.id}:${token}:${groupId}`;
   const latest = useRef(context); latest.current = context;
@@ -104,7 +105,7 @@ export default function ClubMemberDirectory({ compact = false, onViewAll, groupI
     );
   };
   return <View style={[styles.section, compact && styles.compactSection]}>
-    <View style={styles.headingRow}><Text style={styles.title}>Club members</Text>{onViewAll && <TouchableOpacity accessibilityLabel="View all club members" onPress={onViewAll}><Text style={styles.viewAll}>View all</Text></TouchableOpacity>}</View>
+    {!hideHeading && <View style={styles.headingRow}><Text style={styles.title}>Club members</Text>{onViewAll && <TouchableOpacity accessibilityLabel="View all club members" onPress={onViewAll}><Text style={styles.viewAll}>View all</Text></TouchableOpacity>}</View>}
     {allowed && (loading || owner !== context) && <ActivityIndicator accessibilityLabel="Loading member directory" color={Colors.accent} />}
     {owner === context && error && <View><Text>{error}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry member directory" onPress={() => void fetchDirectory()}><Text>Retry</Text></TouchableOpacity></View>}
     {current.filter(member => member.name.toLowerCase().includes(search.toLowerCase())).slice(0, compact ? 3 : undefined).map(member => <View key={member.id} style={[styles.row, compact && styles.compactRow]}>
@@ -120,8 +121,8 @@ export default function ClubMemberDirectory({ compact = false, onViewAll, groupI
           <ScrollView>{selected && <View>{avatar(selected, true)}<Text style={styles.profileName}>{selected.name}</Text><Text style={styles.role}>{roleLabel(selected.role)}</Text>
             <Text style={styles.contactNote}>{sharedMobile || (selected.phone_visibility !== 'private' ? 'No suitable mobile number is available.' : 'Mobile number is private.')}</Text>
             <View style={styles.contactActions}>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="WhatsApp member" accessibilityState={{ disabled: !sharedMobile }} disabled={!sharedMobile} style={[styles.contactAction, !sharedMobile && styles.disabledAction]} onPress={() => void openContact('whatsapp')}><Text style={styles.contactLabel}>WhatsApp</Text></TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="SMS member" accessibilityState={{ disabled: !sharedMobile }} disabled={!sharedMobile} style={[styles.contactAction, !sharedMobile && styles.disabledAction]} onPress={() => void openContact('sms')}><Text style={styles.contactLabel}>SMS</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="WhatsApp member" accessibilityState={{ disabled: !sharedMobile }} disabled={!sharedMobile} style={[styles.contactAction, !sharedMobile && styles.disabledAction]} onPress={() => void openContact('whatsapp')}><View style={styles.contactButtonContent}><Ionicons name="logo-whatsapp" size={20} color="#25D366" /><Text style={styles.contactLabel}>WhatsApp</Text></View></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="SMS member" accessibilityState={{ disabled: !sharedMobile }} disabled={!sharedMobile} style={[styles.contactAction, !sharedMobile && styles.disabledAction]} onPress={() => void openContact('sms')}><View style={styles.contactButtonContent}><Ionicons name="chatbubble-outline" size={18} color={Colors.primary} /><Text style={styles.contactLabel}>SMS</Text></View></TouchableOpacity>
             </View>
           </View>}
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close member profile" onPress={() => selectProfile(null)}><Text style={styles.close}>Close</Text></TouchableOpacity>
@@ -146,7 +147,7 @@ const styles = StyleSheet.create({
   profileName: { fontSize: 22, fontWeight: '400', color: Colors.primary, marginTop: 16 },
   contactNote: { color: Colors.textSecondary, marginTop: 16, fontSize: 14 },
   contactActions: { flexDirection: 'row', gap: 12, marginTop: 16 },
-  contactAction: { flex: 1, minHeight: 48, borderWidth: 1, borderColor: Colors.cardBorder, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.iceBlue },
-  disabledAction: { opacity: 0.5 }, contactLabel: { color: Colors.primary, fontWeight: '400' },
+  contactAction: { flex: 1, minHeight: 48, borderWidth: 1, borderColor: '#C96B45', borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.iceBlue },
+  disabledAction: { opacity: 0.5 }, contactButtonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, contactLabel: { color: Colors.primary, fontWeight: '400' },
   close: { color: Colors.accent, paddingVertical: 16, fontWeight: '600' },
 });

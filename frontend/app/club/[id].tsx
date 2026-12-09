@@ -11,7 +11,7 @@ import MemberRecentActivity from '../../components/MemberRecentActivity';
 import { usePersonalClaims } from '../../hooks/usePersonalClaims';
 
 type Context = {
-  club: { id: string; name: string };
+  club: { id: string; name: string; created_at?: string | null };
   membership: { id: string; role: string; status: string };
   clubs: { id: string; name: string }[];
   period: { month: number; year: number; timezone: string };
@@ -78,9 +78,13 @@ export default function ClubHome() {
     const value = data?.own_financial_summary[field];
     return data?.availability[field] === 'AVAILABLE' && typeof value === 'number' && Number.isFinite(value) ? `R${value.toFixed(2)}` : 'Unavailable';
   };
+  const today = new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+  const createdAt = data?.club.created_at ? new Date(data.club.created_at) : null;
+  const since = createdAt && !Number.isNaN(createdAt.getTime()) ? `Since ${createdAt.getUTCFullYear()}` : null;
   const entry = (label: string, action: () => void, prominent = false) => <TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={label} style={[styles.entry, prominent && styles.primaryEntry]} onPress={() => { if (latest.current === key) action(); }}><Text style={[styles.entryText, prominent && styles.primaryEntryText]}>{label}</Text><Text style={prominent && styles.primaryEntryText}>›</Text></TouchableOpacity>;
   return <View style={styles.screen}>
     <ClubWelcomeHeader clubName={data?.club.name || 'Club Home'} displayName={data ? user?.full_name : undefined} photoUri={data && usablePhoto ? photoUri : null} topInset={insets.top} onBack={back} onNotifications={data ? () => { if (latest.current === key) router.push('/(member)/alerts'); } : undefined}
+      clubvelTheme date={today} since={since}
       onPhotoPress={() => { if (latest.current === key && photoUri) setPhoto({ owner: key, uri: photoUri }); }}
       onPhotoError={() => { if (latest.current === key && latestPhoto.current === photoUri && photoUri) setFailedPhoto({ owner: key, uri: photoUri }); }} />
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>

@@ -337,7 +337,7 @@ export default function ContributionsScreen() {
         
         {/* Ad Banner */}
         <AdBanner size="banner" />
-        <ClubvelSpotlight />
+        <ClubvelSpotlight placement="treasurer_contributions" />
       </ScrollView>
 
       <Modal visible={showClubs} transparent animationType="fade" onRequestClose={() => setShowClubs(false)}>

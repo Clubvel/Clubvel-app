@@ -1,77 +1,52 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors } from '../constants/Colors';
+import { bannerCampaigns } from '../services/adCampaigns';
 
-// Mock ad content for development
-const MOCK_ADS = [
-  {
-    title: 'Grow Your Savings',
-    body: 'Join thousands of South Africans building wealth together with community savings.',
-  },
-  {
-    title: 'FNB Business Account',
-    body: 'Open a business account for your stokvel. Zero monthly fees for 6 months.',
-  },
-  {
-    title: 'Capitec Save & Invest',
-    body: 'Earn up to 11% interest on your stokvel funds. Start today!',
-  },
-  {
-    title: 'Old Mutual Funeral Cover',
-    body: 'Protect your family. Funeral cover from R50/month for your burial society.',
-  },
-  {
-    title: 'Standard Bank Money Market',
-    body: 'Grow your group savings with competitive interest rates.',
-  },
-];
 
 interface AdBannerProps {
   size?: 'banner' | 'largeBanner' | 'mediumRectangle';
   style?: any;
   fullWidth?: boolean;
   terracotta?: boolean;
+  charcoal?: boolean;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ size = 'banner', style, fullWidth = false, terracotta = false }) => {
-  const [mockAd, setMockAd] = useState(MOCK_ADS[0]);
+export const AdBanner: React.FC<AdBannerProps> = ({ size = 'banner', style, fullWidth = false, terracotta = false, charcoal = false }) => {
+  const [campaignIndex, setCampaignIndex] = useState(0);
+  const campaign = bannerCampaigns[campaignIndex];
 
   useEffect(() => {
-    // Random initial ad
-    const randomAd = MOCK_ADS[Math.floor(Math.random() * MOCK_ADS.length)];
-    setMockAd(randomAd);
-
-    // Rotate ads every 30 seconds
+    if (bannerCampaigns.length < 2) return;
     const interval = setInterval(() => {
-      const newAd = MOCK_ADS[Math.floor(Math.random() * MOCK_ADS.length)];
-      setMockAd(newAd);
+      setCampaignIndex(current => (current + 1) % bannerCampaigns.length);
     }, 30000);
-
     return () => clearInterval(interval);
   }, []);
 
   const handleAdPress = () => {
-    // In production with AdMob, this would track clicks
-    console.log('[Ad] Banner clicked:', mockAd.title);
+    console.log('[Clubvel campaign preview]', campaign.id);
   };
 
   return (
     <View style={[styles.container, style]}>
-      <TouchableOpacity 
-        style={[styles.mockAdContainer, fullWidth && styles.fullWidthAdContainer, terracotta && styles.terracottaAdContainer]}
+      <TouchableOpacity
+        style={[styles.mockAdContainer, fullWidth && styles.fullWidthAdContainer, terracotta && styles.terracottaAdContainer, charcoal && styles.charcoalAdContainer]}
         onPress={handleAdPress}
         activeOpacity={0.9}
+        accessibilityRole="button"
+        accessibilityLabel={`Illustrative advertisement: ${campaign.title}`}
       >
         <View style={styles.adLabelContainer}>
-          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel]}>Ad</Text>
-          <Text style={[styles.mockLabel, terracotta && styles.terracottaText]}> (Demo)</Text>
+          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel, charcoal && styles.charcoalAdLabel]}>Ad</Text>
+          <Text style={[styles.mockLabel, terracotta && styles.terracottaText, charcoal && styles.charcoalText]}> (Demo)</Text>
         </View>
         <View style={styles.adContent}>
-          <Text style={[styles.adTitle, terracotta && styles.terracottaText]} numberOfLines={1}>{mockAd.title}</Text>
-          <Text style={[styles.adBody, terracotta && styles.terracottaText]} numberOfLines={2}>{mockAd.body}</Text>
+          <Text style={[styles.adTitle, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={1}>{campaign.title}</Text>
+          <Text style={[styles.adBody, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={2}>{campaign.body}</Text>
         </View>
-        <View style={[styles.ctaContainer, terracotta && styles.terracottaCta]}>
-          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText]}>Learn More</Text>
+        <View style={[styles.ctaContainer, terracotta && styles.terracottaCta, charcoal && styles.charcoalCta]}>
+          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText, charcoal && styles.charcoalCtaText]}>{campaign.ctaLabel}</Text>
         </View>
       </TouchableOpacity>
     </View>
@@ -203,6 +178,11 @@ const styles = StyleSheet.create({
   terracottaText: { color: '#FFFFFF' },
   terracottaCta: { backgroundColor: '#FFFFFF' },
   terracottaCtaText: { color: '#8C351F' },
+  charcoalAdContainer: { backgroundColor: '#343A40', borderColor: '#343A40' },
+  charcoalAdLabel: { backgroundColor: '#FFFFFF', color: '#343A40' },
+  charcoalText: { color: '#FFFFFF' },
+  charcoalCta: { backgroundColor: '#FFFFFF' },
+  charcoalCtaText: { color: '#343A40' },
   adLabelContainer: {
     position: 'absolute',
     top: 4,

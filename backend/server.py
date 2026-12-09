@@ -49,6 +49,9 @@ from services.intelligence.schemas import SummaryContext
 
 from services.phone_numbers import normalize_phone, phone_aliases, phone_identity_query
 from services.auth_otp import AuthOTP, OTPError, runtime_mock_otp_allowed
+from services.advertising.router import create_advertising_router
+from services.advertising.platform_admin import create_platform_admin_router
+
 from services.admin_invitations import (
     reserve_invitation, accepting_slot, release_slot, grant_decision,
     cancel_admin_grant, commit_admin_grant,
@@ -798,6 +801,8 @@ def personal_contribution_view(record: dict, membership: dict, group: dict) -> d
         'proof_eligible': not history_only and proof_is_eligible(record), 'month': record['month'], 'year': record['year'],
         'payment_reference': membership.get('unique_reference_code'),
         'payment_date': record.get('payment_date'),
+        'reference_number': record.get('reference_number'),
+        'confirmation_date': record.get('confirmation_date'),
         **proof_review_details(record), **financial,
         'historical_only': history_only,
         'proof_delete_eligible': not history_only and proof_review_details(record)['proof_delete_eligible'],
@@ -2582,7 +2587,7 @@ async def get_club_home_context(group_id: str, authorization: Optional[str] = He
     details = [financial_details(row, contribution_outstanding) for row in records]
     totals = financial_totals(details)
     return {
-        "club": {"id": group_id, "name": group["group_name"], "photo_data_url": group.get("photo_data_url"), "group_photo": group.get("photo_data_url")},
+        "club": {"id": group_id, "name": group["group_name"], "created_at": group.get("created_at"), "photo_data_url": group.get("photo_data_url"), "group_photo": group.get("photo_data_url")},
         "membership": {"id": membership["id"], "role": membership.get("role_in_group", "member"), "status": "active"},
         "clubs": [{"id": row["id"], "name": row["group_name"]} for row in groups],
         "period": {"month": month, "year": year, "timezone": "Africa/Johannesburg"},
@@ -2664,6 +2669,73 @@ async def send_group_message(
     return {"message": message}
 
 
+@api_router.get("/messages/inbox")
+async def get_messages_inbox(authorization: Optional[str] = Header(None)):
+    actor = authenticated_user_id(authorization)
+    contexts = await get_active_membership_contexts(actor)
+    inbox = []
+
+    for membership, group in contexts:
+        last_read_at = membership.get("last_read_at")
+        if last_read_at is None:
+            last_read_at = datetime.now(UTC)
+            await db.members.update_one(
+                {"user_id": actor, "group_id": group["id"], "status": "active"},
+                {"$set": {"last_read_at": last_read_at}}
+            )
+
+        latest = await db.group_messages.find_one(
+            {"group_id": group["id"]},
+            {"_id": 0},
+            sort=[("created_at", -1)]
+        )
+        unread_count = await db.group_messages.count_documents({
+            "group_id": group["id"],
+            "sender_user_id": {"$ne": actor},
+            "created_at": {"$gt": last_read_at}
+        })
+
+        inbox.append({
+            "group_id": group["id"],
+            "group_name": group.get("group_name") or "Club",
+            "group_photo": group.get("photo_data_url"),
+            "unread_count": unread_count,
+            "latest_message": latest
+        })
+
+    inbox.sort(
+        key=lambda item: (
+            item["latest_message"].get("created_at")
+            if item["latest_message"] else datetime.min.replace(tzinfo=UTC)
+        ),
+        reverse=True
+    )
+    return {
+        "conversations": inbox,
+        "total_unread": sum(item["unread_count"] for item in inbox)
+    }
+
+
+@api_router.post("/groups/{group_id}/read")
+async def mark_group_messages_read(
+    group_id: str,
+    authorization: Optional[str] = Header(None)
+):
+    actor = authenticated_user_id(authorization)
+    membership = await db.members.find_one({
+        "user_id": actor, "group_id": group_id, "status": "active"
+    })
+    if not membership:
+        raise HTTPException(status_code=403, detail="Active club membership required")
+
+    last_read_at = datetime.now(UTC)
+    await db.members.update_one(
+        {"user_id": actor, "group_id": group_id, "status": "active"},
+        {"$set": {"last_read_at": last_read_at}}
+    )
+    return {"group_id": group_id, "last_read_at": last_read_at}
+
+
 @api_router.get("/groups/{group_id}/directory")
 async def get_club_directory(group_id: str, authorization: Optional[str] = Header(None)):
     """Public-to-active-club-members identity and explicitly shared contact fields; no financial data."""
@@ -2677,7 +2749,7 @@ async def get_club_directory(group_id: str, authorization: Optional[str] = Heade
     memberships = await db.members.find({"group_id": group_id, "status": "active"},
                                        {"_id": 0, "id": 1, "user_id": 1, "role_in_group": 1}).to_list(None)
     identities = await db.users.find({"id": {"$in": [row["user_id"] for row in memberships]}},
-                                     {"_id": 0, "id": 1, "full_name": 1, "profile_photo": 1, "status": 1, "phone_number": 1, "share_mobile_with_clubs": 1}).to_list(None)
+                                     {"_id": 0, "id": 1, "full_name": 1, "profile_photo": 1, "status": 1, "phone_number": 1}).to_list(None)
     users = {row["id"]: row for row in identities if row.get("status", "active") == "active"}
     if actor not in users:
         raise HTTPException(status_code=403, detail="Active account required")
@@ -2687,17 +2759,14 @@ async def get_club_directory(group_id: str, authorization: Optional[str] = Heade
         if person:
             entry = {"id": row["id"], "name": person.get("full_name") or "Member",
                      "profile_photo": person.get("profile_photo"),
-                     "role": row.get("role_in_group", "member"), "phone_visibility": "private"}
-            # Missing/legacy preferences are private, including for Admin viewers.
-            if person.get("share_mobile_with_clubs") is True:
-                entry["phone_visibility"] = "unavailable"
-                try:
-                    phone = normalize_phone(person.get("phone_number"))
-                    # South African landlines are not registered mobile contacts.
-                    if not phone.startswith("+27") or phone[3:4] in "678":
-                        entry.update(phone_visibility="shared", phone_number=phone)
-                except (TypeError, ValueError):
-                    pass
+                     "role": row.get("role_in_group", "member"), "phone_visibility": "unavailable"}
+            try:
+                phone = normalize_phone(person.get("phone_number"))
+                # South African landlines are not registered mobile contacts.
+                if not phone.startswith("+27") or phone[3:4] in "678":
+                    entry.update(phone_visibility="shared", phone_number=phone)
+            except (TypeError, ValueError):
+                pass
             members.append(entry)
     return {"group_id": group_id, "members": members}
 
@@ -2734,6 +2803,7 @@ async def get_member_club_details(group_id: str, user_id: str, authorization: st
             "id": group['id'],
             "name": group['group_name'],
             "group_photo": group.get("photo_data_url"),
+            "created_at": group.get("created_at"),
             "type": group['group_type'],
             "contribution_mode": group.get('contribution_mode', 'fixed_monthly'),
             "monthly_contribution": group['monthly_contribution'],
@@ -4666,6 +4736,8 @@ async def reconcile_reward_fulfilments(
 
 # ==================== INCLUDE ROUTER ====================
 
+api_router.include_router(create_advertising_router(db, pwd_context, limiter))
+api_router.include_router(create_platform_admin_router(db, pwd_context, limiter))
 app.include_router(api_router)
 
 app.add_middleware(

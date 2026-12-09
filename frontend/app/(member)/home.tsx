@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Modal, Image, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable, RefreshControl, ActivityIndicator, Alert, Modal, Image, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
 import { clubGreeting } from '../../services/clubGreeting';
-import HomeSponsoredCard from '../../components/HomeSponsoredCard';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
+import { AdBanner } from '../../components/AdBanner';
 import { Colors } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
@@ -482,22 +482,64 @@ export default function MemberHomeScreen() {
           <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>{quickActionsExpanded ? 'CLOSE MENU' : '3 OPTIONS'}</Text>
         </View>
       </View>
-      {quickActionsExpanded && (
-        <View style={{ backgroundColor: '#343A40' }}>
-          <TouchableOpacity accessibilityRole="button" style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.18)' }} onPress={() => { setQuickActionsExpanded(false); if (latestSession.current === sessionKey) setClubList({ owner: sessionKey, expanded: true }); }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>My Clubs &amp; Stokvels</Text>
-            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.18)' }} onPress={() => { setQuickActionsExpanded(false); setShowCreateGroup(true); }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Create a Club</Text>
-            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }} onPress={() => { setQuickActionsExpanded(false); openInvitations(); }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Join a Club</Text>
-            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
-      )}
+      <Modal
+        visible={quickActionsExpanded}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQuickActionsExpanded(false)}
+        statusBarTranslucent
+      >
+        <Pressable
+          style={{ flex: 1, backgroundColor: 'rgba(30,35,42,0.94)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 }}
+          onPress={() => setQuickActionsExpanded(false)}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFF8E8', borderRadius: 20, padding: 16, borderWidth: 2, borderColor: '#343A40', elevation: 12, shadowColor: '#000000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.25, shadowRadius: 12 }}
+          >
+            <View style={{ minHeight: 54, backgroundColor: '#333A43', borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }}>CLUBS &amp; STOKVELS</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close club actions"
+                onPress={() => setQuickActionsExpanded(false)}
+                style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#DD6542', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => { setQuickActionsExpanded(false); if (latestSession.current === sessionKey) setClubList({ owner: sessionKey, expanded: true }); }}
+                style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#DD6542', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 12 }}
+              >
+                <Ionicons name="people-outline" size={29} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 10 }}>My Clubs &amp; Stokvels</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => { setQuickActionsExpanded(false); setShowCreateGroup(true); }}
+                style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#66708A', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 12 }}
+              >
+                <View style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="add" size={27} color="#FFFFFF" />
+                </View>
+                <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800', textAlign: 'center', marginTop: 8 }}>Create</Text>
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>Club/Stokvel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => { setQuickActionsExpanded(false); openInvitations(); }}
+                style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#CA374B', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 12 }}
+              >
+                <Ionicons name="person-add-outline" size={29} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 10 }}>Join a Club/Stokvel</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
         <Modal
           visible={clubsExpanded}
           transparent
@@ -559,9 +601,9 @@ export default function MemberHomeScreen() {
           </View>
         </Modal>
 
-      {/* Advertisement Banner */}
-      <HomeSponsoredCard />
-        <ClubvelSpotlight homeBackgroundColor="#343A40" />
+      {/* Advertising placements */}
+      <AdBanner fullWidth charcoal />
+      <ClubvelSpotlight placement="member_home" />
      </>)}
     </ScrollView>
 

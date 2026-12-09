@@ -626,7 +626,7 @@ export default function AdminDashboardScreen() {
 
       {/* Advertisement Banner */}
       <AdBanner size="banner" />
-        <ClubvelSpotlight />
+        <ClubvelSpotlight placement="treasurer_dashboard" />
      </>)}
     </ScrollView>
 

@@ -1,7 +1,10 @@
 import ClubMemberDirectory from '../../../components/ClubMemberDirectory';
+import ClubvelSpotlight from '../../../components/ClubvelSpotlight';
+import { AdBanner } from '../../../components/AdBanner';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { paymentStateLabel, paymentMoney } from '../../../services/paymentSummaryRecords';
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image, Alert, Platform, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image, Alert, Platform, BackHandler, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../../../contexts/AuthContext';
 import { StatusPill } from '../../../components/StatusPill';
@@ -18,6 +21,7 @@ interface ClubDetails {
     id: string;
     name: string;
     group_photo?: string | null;
+    created_at?: string | null;
     type: string;
     monthly_contribution: number;
     payment_due_date: number;
@@ -66,6 +70,17 @@ export default function ClubDetailScreen() {
   const invalidPeriod = !!(params.month || params.year) && !(Number.isInteger(Number(params.month)) && Number(params.month) >= 1 && Number(params.month) <= 12 && Number.isInteger(Number(params.year)) && Number(params.year) >= 1 && Number(params.year) <= 9999);
   const { user, token } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [today, setToday] = useState(() => new Date());
+  React.useEffect(() => {
+    const timer = setInterval(() => setToday(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const todayLabel = today.toLocaleDateString('en-ZA', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
   const historyScroll = useRef<ScrollView>(null);
   const [clubData, setClubData] = useState<ClubDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +92,9 @@ export default function ClubDetailScreen() {
   const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
   const [period, setPeriod] = useState(() => ({ month: Number(params.month) >= 1 && Number(params.month) <= 12 ? Number(params.month) : new Date().getMonth() + 1, year: Number(params.year) >= 1 && Number(params.year) <= 9999 ? Number(params.year) : new Date().getFullYear() }));
   const [selectedContributionId, setSelectedContributionId] = useState<string | null>(params.contribution_id || null);
+  const [membersExpanded, setMembersExpanded] = useState(false);
+  const [paymentsExpanded, setPaymentsExpanded] = useState(!!(params.month || params.year || params.contribution_id));
+  const [historyExpanded, setHistoryExpanded] = useState(params.section === 'history');
   const [loadedContext, setLoadedContext] = useState<string | null>(null);
 
   const clubRequest = useRef<{ key: string; sequence: number } | null>(null);
@@ -231,13 +249,6 @@ export default function ClubDetailScreen() {
   if (appliedRoute !== routeKey || !clubData || clubData.group.id !== id || loadedContext !== requestContext) {
     return (
       <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={back} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color={Colors.white} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Club</Text>
-          <View style={styles.headerSpacer} />
-        </View>
         <View style={styles.loadingContainer}>
           {loading || (clubData && loadedContext !== requestContext) ? <ActivityIndicator size="large" color={Colors.mediumGreen} /> :
             <View><Text style={styles.errorText}>{error || 'Unable to load club details'}</Text><TouchableOpacity onPress={() => void fetchClubDetails(true)}><Text style={styles.errorText}>Retry</Text></TouchableOpacity></View>}
@@ -295,6 +306,13 @@ export default function ClubDetailScreen() {
     }
   };
 
+  const clubCreatedYear = (() => {
+    const value = clubData?.group.created_at;
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.getUTCFullYear();
+  })();
+
   const getMonthName = (month: number) => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return months[month - 1];
@@ -302,7 +320,7 @@ export default function ClubDetailScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.clubHeader}>
+      <View style={[styles.clubHeader, { paddingTop: Math.max(insets.top, 16) }]}>
         <View style={styles.clubBackRow}>
           <TouchableOpacity
             onPress={back}
@@ -310,47 +328,157 @@ export default function ClubDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="arrow-back" size={22} color={Colors.white} />
+            <Ionicons name="arrow-back" size={28} color="#26352D" />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.clubAvatarWrap}>
-          <ProfilePhotoFrame size={148}>
-            {clubData.group.group_photo ? (
-              <Image
-                source={{ uri: clubData.group.group_photo }}
-                style={styles.clubAvatarImage}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={styles.clubAvatarFallback}>
-                <Ionicons name="person" size={44} color={Colors.white} />
-              </View>
-            )}
-          </ProfilePhotoFrame>
+        <View style={styles.clubWelcomeRow}>
+          <View style={styles.clubAvatarWrap}>
+            <ProfilePhotoFrame size={148}>
+              {clubData.group.group_photo ? (
+                <Image
+                  source={{ uri: clubData.group.group_photo }}
+                  style={styles.clubAvatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.clubAvatarFallback}>
+                  <Ionicons name="person" size={44} color={Colors.white} />
+                </View>
+              )}
+            </ProfilePhotoFrame>
 
-          {clubData.membership?.role === 'admin' && (
-            <TouchableOpacity
-              onPress={() => void changeClubPhoto()}
-              style={styles.clubPhotoAction}
-              accessibilityRole="button"
-              accessibilityLabel="Change club photo"
-              disabled={uploadingClubPhoto}
-            >
-              {uploadingClubPhoto
-                ? <ActivityIndicator size="small" color={Colors.white} />
-                : <Ionicons name="camera-outline" size={19} color={Colors.white} />}
-            </TouchableOpacity>
+            {clubData.membership?.role === 'admin' && (
+              <TouchableOpacity
+                onPress={() => void changeClubPhoto()}
+                style={styles.clubPhotoAction}
+                accessibilityRole="button"
+                accessibilityLabel="Change club photo"
+                disabled={uploadingClubPhoto}
+              >
+                {uploadingClubPhoto
+                  ? <ActivityIndicator size="small" color={Colors.white} />
+                  : <Ionicons name="camera-outline" size={19} color={Colors.white} />}
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={styles.clubGreetingBlock}>
+            <Text style={styles.clubTitle}>{clubData.group.name}</Text>
+          </View>
+        </View>
+        <View style={styles.clubHeaderDivider} />
+        <View style={styles.clubSinceRow}>
+          <Text style={styles.clubDateText}>{todayLabel}</Text>
+          {!!clubCreatedYear && (
+            <Text style={styles.clubSinceText}>Since {clubCreatedYear}</Text>
           )}
         </View>
-
-        <Text style={styles.clubTitle}>{clubData.group.name}</Text>
       </View>
 
       <ScrollView>
-        {params.scope !== 'club' && <ClubMemberDirectory groupId={id} />}
-        <View style={styles.section}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Open club payments" onPress={() => router.push({ pathname: "/(member)/proofs", params: { group_id: id, month: String(period.month), year: String(period.year), contribution_id: selectedContribution?.contribution_id || selectedContributionId || "", scope: params.scope, from: params.from } })}><Text style={styles.sectionTitle}>Payments and contribution records</Text></TouchableOpacity>
-        <View style={[styles.cardHeader, styles.periodSelector]}>
+        {params.scope !== 'club' && (
+          <View style={styles.accordionSection}>
+            <TouchableOpacity
+              style={styles.accordionHeader}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: membersExpanded }}
+              onPress={() => setMembersExpanded(value => !value)}
+            >
+              <Text style={styles.accordionTitle}>Club Members</Text>
+              <Ionicons name={membersExpanded ? "chevron-up" : "chevron-down"} size={20} color="#26352D" style={{ position: "absolute", right: 14 }} />
+            </TouchableOpacity>
+
+          </View>
+        )}
+
+        <View style={styles.accordionSection}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle payments and contribution records"
+            accessibilityState={{ expanded: paymentsExpanded }}
+            onPress={() => setPaymentsExpanded(value => !value)}
+          >
+            <Text style={styles.accordionTitle}>Payments & Contribution{"\n"}Records</Text>
+            <Ionicons name={paymentsExpanded ? "chevron-up" : "chevron-down"} size={20} color="#26352D" style={{ position: "absolute", right: 14 }} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Payment History */}
+        <View style={styles.accordionSection}>
+          <TouchableOpacity
+            style={styles.accordionHeader}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: historyExpanded }}
+            onPress={() => setHistoryExpanded(value => !value)}
+          >
+            <Text style={styles.accordionTitle}>Payment History</Text>
+            <Ionicons name={historyExpanded ? "chevron-up" : "chevron-down"} size={20} color="#26352D" style={{ position: "absolute", right: 14 }} />
+          </TouchableOpacity>
+        </View>
+        <ClubvelSpotlight placement="member_club" />
+        <AdBanner fullWidth charcoal />
+      </ScrollView>
+
+      <Modal
+        visible={membersExpanded}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setMembersExpanded(false)}
+      >
+        <View style={styles.clubPopupOverlay}>
+          <View style={styles.clubPopupCard}>
+            <View style={styles.clubPopupHeader}>
+              <Text style={styles.clubPopupTitle}>Club Members</Text>
+              <TouchableOpacity
+                style={styles.clubPopupClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close Club Members"
+                onPress={() => setMembersExpanded(false)}
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.clubPopupScroll} contentContainerStyle={styles.clubPopupContent}>
+              <ClubMemberDirectory groupId={id} hideHeading />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={paymentsExpanded}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setPaymentsExpanded(false)}
+      >
+        <View style={styles.clubPopupOverlay}>
+          <View style={styles.clubPopupCard}>
+            <View style={styles.clubPopupHeader}>
+              <Text style={styles.clubPopupTitle}>Payments & Contribution Records</Text>
+              <TouchableOpacity
+                style={styles.clubPopupClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close Payments & Contribution Records"
+                onPress={() => setPaymentsExpanded(false)}
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.clubPopupScroll} contentContainerStyle={styles.clubPopupContent}>
+            <TouchableOpacity
+              style={styles.openRecordsLink}
+              accessibilityRole="button"
+              accessibilityLabel="Open payment records"
+              onPress={() => router.push({ pathname: "/(member)/proofs", params: { group_id: id, month: String(period.month), year: String(period.year), contribution_id: selectedContribution?.contribution_id || selectedContributionId || "", scope: params.scope, from: params.from } })}
+            >
+              <Text style={styles.openRecordsText}>Open payment records</Text>
+              <Ionicons name="arrow-forward" size={16} color="#26352D" />
+            </TouchableOpacity>
+            <View style={[styles.cardHeader, styles.periodSelector]}>
           <TouchableOpacity accessibilityLabel="Previous contribution month" onPress={() => { const d = new Date(period.year, period.month - 2, 1); setSelectedContributionId(null); setPeriod({ year: d.getFullYear(), month: d.getMonth() + 1 }); }}><Text>‹</Text></TouchableOpacity>
           <Text>{getMonthName(period.month)} {period.year}</Text>
           <TouchableOpacity accessibilityLabel="Next contribution month" onPress={() => { const d = new Date(period.year, period.month, 1); setSelectedContributionId(null); setPeriod({ year: d.getFullYear(), month: d.getMonth() + 1 }); }}><Text>›</Text></TouchableOpacity>
@@ -358,7 +486,7 @@ export default function ClubDetailScreen() {
         <View style={styles.card}>{clubData.contributions?.map((row, index) => <TouchableOpacity key={row.contribution_id} accessibilityRole="button" accessibilityLabel={`Select contribution ${index + 1}`} accessibilityState={{ selected: row.contribution_id === selectedContributionId }} style={[styles.recordRow, row.contribution_id === selectedContributionId && styles.selectedRecord]} onPress={() => setSelectedContributionId(row.contribution_id)}>
           <View style={styles.recordCopy}><Text style={styles.recordAmount}>{paymentMoney(row.amount_due)}</Text><Text style={styles.infoText}>Contribution {index + 1} - {getMonthName(period.month)} {period.year}</Text></View>
           <StatusPill status={row.proof_review_status === 'declined' ? 'proof_declined' : row.status} label={paymentStateLabel(row.payment_state)} />
-        </TouchableOpacity>)}</View></View>
+        </TouchableOpacity>)}</View>
 
         {/* Current Contribution Status */}
         <View style={styles.section}>
@@ -429,9 +557,32 @@ export default function ClubDetailScreen() {
           </View>
         </View>
 
-        {/* Payment History */}
-        <View style={styles.section} onLayout={event => { if (params.section === 'history' && latestContext.current === requestContext && screenActive.current && loadedContext === requestContext) historyScroll.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 8), animated: false }); }}>
-          <Text style={styles.sectionTitle}>Payment History</Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={historyExpanded}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setHistoryExpanded(false)}
+      >
+        <View style={styles.clubPopupOverlay}>
+          <View style={styles.clubPopupCard}>
+            <View style={styles.clubPopupHeader}>
+              <Text style={styles.clubPopupTitle}>Payment History</Text>
+              <TouchableOpacity
+                style={styles.clubPopupClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close Payment History"
+                onPress={() => setHistoryExpanded(false)}
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.clubPopupScroll} contentContainerStyle={styles.clubPopupContent}>
           {clubData.payment_history.length > 0 ? (
             clubData.payment_history.map((payment, index) => (
               <View key={payment.contribution_id || index} style={styles.historyCard}>
@@ -450,8 +601,11 @@ export default function ClubDetailScreen() {
               <Text style={styles.emptyHistoryText}>No payment history yet</Text>
             </View>
           )}
+
+            </ScrollView>
+          </View>
         </View>
-      </ScrollView>
+      </Modal>
     </View>
   );
 }
@@ -478,7 +632,7 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   header: {
-    backgroundColor: Colors.darkGreen,
+    backgroundColor: '#D9D9D9',
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     overflow: 'hidden',
@@ -492,31 +646,151 @@ const styles = StyleSheet.create({
   backButton: {
     width: 40,
   },
+  clubHeaderDivider: {
+    height: 1,
+    backgroundColor: "#BDBDBD",
+    marginTop: 10,
+  },
+  clubSinceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 7,
+    paddingBottom: 2,
+  },
+  clubDateText: {
+    color: "#26352D",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+  clubSinceText: {
+    color: "#26352D",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+  accordionSection: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    backgroundColor: "#E4C447",
+  },
+  accordionHeader: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: "#E4C447",
+    borderBottomWidth: 1,
+    borderBottomColor: "#C8AD42",
+  },
+  accordionTitle: {
+    flex: 1,
+    color: "#26352D",
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  clubPopupOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 28,
+  },
+  clubPopupCard: {
+    width: '92%',
+    maxWidth: 560,
+    height: '75%',
+    minHeight: '55%',
+    maxHeight: '88%',
+    backgroundColor: '#FFF8E8',
+    borderColor: '#343A40',
+    borderWidth: 3,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  clubPopupHeader: {
+    minHeight: 58,
+    backgroundColor: '#343A40',
+    paddingLeft: 18,
+    paddingRight: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  clubPopupTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+    flex: 1,
+  },
+  clubPopupClose: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#C96B45',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clubPopupScroll: {
+    flex: 1,
+  },
+  clubPopupContent: {
+    flexGrow: 1,
+    padding: 16,
+    paddingBottom: 22,
+  },
+  openRecordsLink: {
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
+  openRecordsText: {
+    color: "#26352D",
+    fontSize: 14,
+    fontWeight: "600",
+  },
   clubHeader: {
     width: '100%',
-    alignItems: 'center',
-    backgroundColor: Colors.lightBackground,
-    paddingBottom: 18,
+    backgroundColor: '#D9D9D9',
+    paddingBottom: 8,
+    paddingHorizontal: 20,
   },
   clubBackRow: {
     width: '100%',
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    minHeight: 44,
+    paddingTop: 4,
     alignItems: 'flex-start',
+    justifyContent: 'center',
   },
   clubBackButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.textPrimary,
+  },
+  clubWelcomeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  clubGreetingBlock: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   clubAvatarWrap: {
     position: 'relative',
     width: 156,
     height: 156,
-    marginTop: 8,
+    flexShrink: 0,
   },
   clubAvatarImage: {
     width: 148,
@@ -545,18 +819,17 @@ const styles = StyleSheet.create({
     borderColor: Colors.lightBackground,
   },
   clubTitle: {
-    color: Colors.textPrimary,
-    fontSize: 21,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: 28,
-    marginTop: 14,
-    paddingHorizontal: 20,
+    color: '#000000',
+    fontSize: 25,
+    fontWeight: '400',
+    textAlign: 'left',
+    lineHeight: 31,
+    paddingHorizontal: 0,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '400',
-    color: Colors.white,
+    color: '#26352D',
     flex: 1,
     textAlign: 'center',
   },

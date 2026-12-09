@@ -21,10 +21,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/Colors';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
+import { AdBanner } from '../../components/AdBanner';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePersonalClaims, PersonalClaim } from '../../hooks/usePersonalClaims';
 
-import HomeSponsoredCard from '../../components/HomeSponsoredCard';
 const statusLabel = (status: string) => {
   switch (status) {
     case 'pending_review': return 'Pending Review';
@@ -343,18 +343,26 @@ export default function ClaimsScreen() {
           </View>
         </View>
         {claimsMenuExpanded && (
-          <View style={{ marginHorizontal: -16 }}>
-          <View style={{ backgroundColor: '#343A40' }}>
+          <Modal visible transparent animationType="fade" onRequestClose={() => setClaimsMenuExpanded(false)}>
+            <View style={[styles.claimsPopupOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>
+              <View style={[styles.claimsPopupCard, { width: '100%', height: 'auto', minHeight: 0, maxHeight: '88%' }]}>
+                <View style={styles.claimsPopupHeader}>
+                  <Text style={styles.claimsPopupTitle}>Claims</Text>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close claim actions" onPress={() => setClaimsMenuExpanded(false)} style={styles.claimsPopupClose}>
+                    <Ionicons name="close" size={22} color={Colors.white} />
+                  </TouchableOpacity>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10, padding: 16 }}>
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
                 setClaimsMenuExpanded(false);
                 void openForm();
               }}
-              style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.18)' }}
+              style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#66708A', alignItems: 'center', justifyContent: 'center', padding: 12 }}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Submit a Claim</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              <Ionicons name="document-text-outline" size={29} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>Submit a Claim</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -366,20 +374,20 @@ export default function ClaimsScreen() {
                 setMyClaimsExpanded(true);
                 setClaimsMenuExpanded(false);
               }}
-              style={{ minHeight: 49, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+              style={{ flex: 1, minHeight: 124, borderRadius: 16, backgroundColor: '#CA374B', alignItems: 'center', justifyContent: 'center', padding: 12 }}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>
-                {payoutsOnly ? 'Show all claims' : 'My Claims'}
-              </Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+              <Ionicons name="list-outline" size={29} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', textAlign: 'center', marginTop: 9 }}>{payoutsOnly ? 'Show all claims' : 'My Claims'}</Text>
             </TouchableOpacity>
-          </View>
-          </View>
+                </View>
+              </View>
+            </View>
+          </Modal>
         )}
 
         <View style={{ marginHorizontal: -16 }}>
-          <HomeSponsoredCard />
-          <ClubvelSpotlight homeBackgroundColor="#343A40" />
+          <ClubvelSpotlight placement="member_claims" />
+          <AdBanner fullWidth charcoal />
         </View>
 
         {payoutsOnly && <Text style={styles.sectionTitle}>Upcoming Payouts</Text>}
@@ -845,7 +853,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#C96B45',
+    backgroundColor: '#DD6542',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,20 +1,22 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { sponsoredOfferCampaign } from '../services/adCampaigns';
 
 export default function HomeSponsoredCard() {
-  const openInfo = () => Alert.alert('Sponsored content', 'This is a design preview. Live advertiser content and tracking are not connected yet.');
+  const campaign = sponsoredOfferCampaign;
+  const openInfo = () => Alert.alert(campaign.advertiser, campaign.disclaimer);
   return (
     <View style={styles.card} accessibilityLabel="Sponsored content preview">
       <View style={styles.topRow}>
         <View style={styles.labelRow}><Ionicons name="megaphone-outline" size={13} color="#FFFFFF" /><Text style={styles.label}>SPONSORED</Text></View>
-        <Text style={styles.adLabel}>ADVERTISEMENT</Text>
+        <Text style={styles.adLabel}>{campaign.status === 'demo' ? 'ADVERTISEMENT · DEMO' : 'ADVERTISEMENT'}</Text>
       </View>
-      <Text style={styles.title}>Offers for your{ '\n' }everyday needs</Text>
+      <Text style={styles.title}>{campaign.title}</Text>
       <View style={styles.rule} />
       <View style={styles.bottomRow}>
-        <Text style={styles.description}>Products and services from{ '\n' }participating advertisers</Text>
-        <TouchableOpacity style={styles.action} onPress={openInfo} accessibilityRole="button" accessibilityLabel="Learn more about sponsored content">
+        <Text style={styles.description}>{campaign.description}</Text>
+        <TouchableOpacity style={styles.action} onPress={openInfo} accessibilityRole="button" accessibilityLabel={campaign.ctaLabel}>
           <Ionicons name="arrow-up-right-box" size={21} color="#FFFFFF" />
         </TouchableOpacity>
       </View>

@@ -472,7 +472,7 @@ export default function TreasurerClaimsScreen() {
             )}
 
             <AdBanner size="banner" />
-        <ClubvelSpotlight />
+        <ClubvelSpotlight placement="treasurer_claims" />
           </>
         )}
       </ScrollView>

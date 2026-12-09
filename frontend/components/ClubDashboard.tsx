@@ -8,9 +8,10 @@ import { paymentMoney } from '../services/paymentSummaryRecords';
 
 export type ClubTile = { label: string; icon: React.ComponentProps<typeof Ionicons>['name']; onPress: () => void; accessibilityLabel?: string };
 export type ActivityRow = { id: string; title: string; detail: string; date?: string; state: 'paid' | 'pending' | 'declined' | 'recorded'; onPress?: () => void };
-export function ClubWelcomeHeader({ clubName, displayName, photoUri, topInset = 24, onBack, onMenu, onPhotoPress, onPhotoError, onNotifications, greeting }: {
+export function ClubWelcomeHeader({ clubName, displayName, photoUri, topInset = 24, onBack, onMenu, onPhotoPress, onPhotoError, onNotifications, greeting, clubvelTheme = false, date, since }: {
   clubName: string; displayName?: string; photoUri?: string | null; topInset?: number; onBack?: () => void; onMenu?: () => void;
   onPhotoPress?: () => void; onPhotoError?: () => void; onNotifications?: () => void; greeting?: string;
+  clubvelTheme?: boolean; date?: string; since?: string | null;
 }) {
   return <View style={[dashboardStyles.header, { paddingTop: Math.max(topInset, 16) }]}>
     <View style={dashboardStyles.titleRow}>
@@ -24,6 +25,10 @@ export function ClubWelcomeHeader({ clubName, displayName, photoUri, topInset = 
       </TouchableOpacity>
       <Text style={dashboardStyles.greeting}>{greeting || clubGreeting(displayName)}</Text>
     </View>
+    {clubvelTheme && <View style={dashboardStyles.clubDateRow}>
+      <Text style={dashboardStyles.clubDate}>{date}</Text>
+      {!!since && <Text style={dashboardStyles.clubSince}>{since}</Text>}
+    </View>}
   </View>;
 }
 export function ClubNavigationTiles({ items }: { items: ClubTile[] }) {
@@ -54,6 +59,9 @@ export function ClubOverviewCard({ memberCount, collected, expected, period }: {
 }
 export const dashboardStyles = StyleSheet.create({
   header: { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 22, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  clubDateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 13, paddingTop: 9, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.24)' },
+  clubDate: { color: '#D9D9D9', fontSize: 12, fontWeight: '400' },
+  clubSince: { color: '#E4C447', fontSize: 12, fontWeight: '500' },
   titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 }, headerSide: { width: 44, alignItems: 'center' }, headerControl: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   clubName: { color: Colors.white, fontSize: 26, fontWeight: '400', textAlign: 'center', flex: 1, minWidth: 0 },
   welcomeRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 16 }, photoButton: { flexShrink: 0 },

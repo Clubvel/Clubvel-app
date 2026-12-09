@@ -291,7 +291,7 @@ export default function MembersScreen() {
 
         {/* Ad Banner */}
         <AdBanner size="banner" />
-        <ClubvelSpotlight />
+        <ClubvelSpotlight placement="treasurer_members" />
 
         <View style={{ height: 32 }} />
       </ScrollView>
