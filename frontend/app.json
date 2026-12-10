@@ -57,12 +57,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/clubvel-terracotta-adaptive-final.png",
+          "image": "./assets/images/clubvel-clementine-splash.png",
           "imageWidth": 280,
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF",
           "android": {
-            "image": "./assets/images/clubvel-terracotta-adaptive-final.png",
+            "image": "./assets/images/clubvel-clementine-splash.png",
             "imageWidth": 280,
             "backgroundColor": "#FFFFFF",
             "resizeMode": "contain"
