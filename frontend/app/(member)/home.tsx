@@ -7,6 +7,7 @@ import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
 import { clubGreeting } from '../../services/clubGreeting';
 import { AdBanner } from '../../components/AdBanner';
+import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 import { Colors } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
@@ -504,6 +505,7 @@ export default function MemberHomeScreen() {
 
       {/* Advertisement Banner */}
       <AdBanner size="banner" />
+      <ClubvelSpotlight />
      </>)}
     </ScrollView>
 
