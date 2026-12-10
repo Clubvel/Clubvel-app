@@ -20,6 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from passlib.context import CryptContext
 from services.advertising.platform_admin import create_platform_admin_router
+from services.advertising.delivery import create_ad_delivery_router
 from jose import JWTError, jwt
 import random
 import base64
@@ -4118,6 +4119,7 @@ async def seed_demo_data():
 # ==================== INCLUDE ROUTER ====================
 
 api_router.include_router(create_platform_admin_router(db, pwd_context, limiter))
+api_router.include_router(create_ad_delivery_router(db, authenticated_user_id))
 app.include_router(api_router)
 
 app.add_middleware(

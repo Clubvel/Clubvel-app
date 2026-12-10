@@ -1,5 +1,6 @@
 import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
+import { AdBanner } from '../../components/AdBanner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -390,6 +391,14 @@ export default function ClaimsScreen() {
               </View>
             );
           })
+        )}
+
+        {(phase === 'ready' || phase === 'empty') && (
+          <AdBanner
+            placement="member_claims"
+            size="banner"
+            style={{ marginTop: 16 }}
+          />
         )}
       </ScrollView>
 

@@ -1,73 +1,226 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import axios from 'axios';
 import { Colors } from '../constants/Colors';
+import { useAuth } from '../contexts/AuthContext';
 
-// Mock ad content for development
-const MOCK_ADS = [
-  {
-    title: 'Grow Your Savings',
-    body: 'Join thousands of South Africans building wealth together with community savings.',
-  },
-  {
-    title: 'FNB Business Account',
-    body: 'Open a business account for your stokvel. Zero monthly fees for 6 months.',
-  },
-  {
-    title: 'Capitec Save & Invest',
-    body: 'Earn up to 11% interest on your stokvel funds. Start today!',
-  },
-  {
-    title: 'Old Mutual Funeral Cover',
-    body: 'Protect your family. Funeral cover from R50/month for your burial society.',
-  },
-  {
-    title: 'Standard Bank Money Market',
-    body: 'Grow your group savings with competitive interest rates.',
-  },
-];
+type AdPlacement =
+  | 'member_home'
+  | 'member_claims'
+  | 'member_payments'
+  | 'member_alerts'
+  | 'member_community'
+  | 'member_club'
+  | 'treasurer_dashboard'
+  | 'treasurer_contributions'
+  | 'treasurer_reports'
+  | 'treasurer_members'
+  | 'treasurer_claims';
+
+interface DeliveredAd {
+  id: string;
+  headline: string;
+  body: string;
+  creative_type: 'image' | 'text';
+  creative_url?: string | null;
+  advertiser_name?: string;
+  placement: AdPlacement;
+}
 
 interface AdBannerProps {
+  placement: AdPlacement;
   size?: 'banner' | 'largeBanner' | 'mediumRectangle';
   style?: any;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ size = 'banner', style }) => {
-  const [mockAd, setMockAd] = useState(MOCK_ADS[0]);
+const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const makeEventId = () =>
+  `ad-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+
+export const AdBanner: React.FC<AdBannerProps> = ({
+  placement,
+  size = 'banner',
+  style,
+}) => {
+  const { token } = useAuth();
+  const [ad, setAd] = useState<DeliveredAd | null>(null);
+  const [loading, setLoading] = useState(true);
+  const impressionSent = useRef<string | null>(null);
 
   useEffect(() => {
-    // Random initial ad
-    const randomAd = MOCK_ADS[Math.floor(Math.random() * MOCK_ADS.length)];
-    setMockAd(randomAd);
+    let active = true;
 
-    // Rotate ads every 30 seconds
-    const interval = setInterval(() => {
-      const newAd = MOCK_ADS[Math.floor(Math.random() * MOCK_ADS.length)];
-      setMockAd(newAd);
-    }, 30000);
+    const loadAd = async () => {
+      if (!token || !API_URL) {
+        if (active) {
+          setAd(null);
+          setLoading(false);
+        }
+        return;
+      }
 
-    return () => clearInterval(interval);
-  }, []);
+      setLoading(true);
+      try {
+        const response = await axios.get(
+          `${API_URL}/api/advertising/delivery`,
+          {
+            params: { placement },
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 12000,
+          },
+        );
+        if (active) {
+          const delivered = response.data?.ad as DeliveredAd | null;
+          setAd(
+            delivered &&
+            delivered.placement === placement &&
+            ['image', 'text'].includes(delivered.creative_type)
+              ? delivered
+              : null,
+          );
+          impressionSent.current = null;
+        }
+      } catch (error: any) {
+        if (active) {
+          setAd(null);
+          console.warn(
+            '[Advertising] Could not load campaign:',
+            error.response?.data?.detail || error.message,
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
 
-  const handleAdPress = () => {
-    // In production with AdMob, this would track clicks
-    console.log('[Ad] Banner clicked:', mockAd.title);
+    void loadAd();
+    return () => {
+      active = false;
+    };
+  }, [placement, token]);
+
+  const recordEvent = async (
+    campaign: DeliveredAd,
+    eventType: 'impression' | 'click',
+  ) => {
+    if (!token || !API_URL) return;
+
+    // Keep one ID across attempts so a timeout/retry cannot create
+    // a second impression or click for the same interaction.
+    const eventId = makeEventId();
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await axios.post(
+          `${API_URL}/api/advertising/events`,
+          {
+            campaign_id: campaign.id,
+            event_id: eventId,
+            event_type: eventType,
+            placement,
+          },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 10000,
+          },
+        );
+
+        return;
+      } catch (error: any) {
+        const status = error.response?.status;
+        const retryable = !status || status >= 500;
+
+        if (attempt === 0 && retryable) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+
+        console.warn(
+          `[Advertising] ${eventType} event was not recorded:`,
+          error.response?.data?.detail || error.message,
+        );
+        return;
+      }
+    }
   };
+
+  useEffect(() => {
+    if (!ad || impressionSent.current === ad.id) return;
+    impressionSent.current = ad.id;
+    void recordEvent(ad, 'impression');
+  }, [ad?.id, token, placement]);
+
+  const handleAdPress = async () => {
+    if (!ad) return;
+    void recordEvent(ad, 'click');
+
+    // The current campaign model has no separate landing-page field.
+    // Open an HTTPS creative URL when supplied; otherwise record the click only.
+    const url = ad.creative_url;
+    if (url && /^https:\/\//i.test(url)) {
+      try {
+        await Linking.openURL(url);
+      } catch (error) {
+        console.warn('[Advertising] Could not open campaign creative.', error);
+      }
+    }
+  };
+
+  if (loading || !ad) return null;
+
+  const imageUrl =
+    ad.creative_type === 'image' &&
+    ad.creative_url &&
+    /^https:\/\//i.test(ad.creative_url)
+      ? ad.creative_url
+      : null;
 
   return (
     <View style={[styles.container, style]}>
-      <TouchableOpacity 
-        style={styles.mockAdContainer}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Advertisement: ${ad.headline}`}
+        style={[
+          styles.adContainer,
+          size === 'largeBanner' && styles.largeBanner,
+          size === 'mediumRectangle' && styles.mediumRectangle,
+        ]}
         onPress={handleAdPress}
         activeOpacity={0.9}
       >
         <View style={styles.adLabelContainer}>
-          <Text style={styles.adLabel}>Ad</Text>
-          <Text style={styles.mockLabel}> (Demo)</Text>
+          <Text style={styles.adLabel}>SPONSORED</Text>
         </View>
+
+        {imageUrl ? (
+          <Image
+            source={{ uri: imageUrl }}
+            style={styles.creativeImage}
+            resizeMode="cover"
+            accessibilityLabel={ad.headline}
+          />
+        ) : null}
+
         <View style={styles.adContent}>
-          <Text style={styles.adTitle} numberOfLines={1}>{mockAd.title}</Text>
-          <Text style={styles.adBody} numberOfLines={2}>{mockAd.body}</Text>
+          <Text style={styles.adTitle} numberOfLines={2}>
+            {ad.headline}
+          </Text>
+          <Text style={styles.adBody} numberOfLines={3}>
+            {ad.body}
+          </Text>
+          {ad.advertiser_name ? (
+            <Text style={styles.advertiser}>{ad.advertiser_name}</Text>
+          ) : null}
         </View>
+
         <View style={styles.ctaContainer}>
           <Text style={styles.ctaText}>Learn More</Text>
         </View>
@@ -76,35 +229,19 @@ export const AdBanner: React.FC<AdBannerProps> = ({ size = 'banner', style }) =>
   );
 };
 
-// Hooks for future AdMob integration (interstitial and rewarded ads)
+// Retained compatibility hooks. Real interstitial/rewarded playback is not
+// implemented by the banner delivery engine.
 export const useInterstitialAd = () => {
-  const [isLoaded, setIsLoaded] = useState(true); // Mock: always loaded
-
-  const showInterstitial = async (): Promise<boolean> => {
-    console.log('[Mock] Interstitial ad would show here');
-    return true;
-  };
-
-  const loadInterstitial = async () => {
-    setIsLoaded(true);
-  };
-
+  const [isLoaded, setIsLoaded] = useState(false);
+  const showInterstitial = async (): Promise<boolean> => false;
+  const loadInterstitial = async () => setIsLoaded(false);
   return { isLoaded, showInterstitial, loadInterstitial };
 };
 
 export const useRewardedAd = (onReward?: (amount: number, type: string) => void) => {
-  const [isLoaded, setIsLoaded] = useState(true); // Mock: always loaded
-
-  const showRewardedAd = async (): Promise<boolean> => {
-    console.log('[Mock] Rewarded ad would show here - granting mock reward');
-    onReward?.(10, 'coins');
-    return true;
-  };
-
-  const loadRewardedAd = async () => {
-    setIsLoaded(true);
-  };
-
+  const [isLoaded, setIsLoaded] = useState(false);
+  const showRewardedAd = async (): Promise<boolean> => false;
+  const loadRewardedAd = async () => setIsLoaded(false);
   return { isLoaded, showRewardedAd, loadRewardedAd };
 };
 
@@ -115,7 +252,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  mockAdContainer: {
+  adContainer: {
     width: '100%',
     maxWidth: 340,
     backgroundColor: Colors.white,
@@ -126,25 +263,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  largeBanner: {
+    maxWidth: 400,
+  },
+  mediumRectangle: {
+    minHeight: 180,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
   adLabelContainer: {
     position: 'absolute',
-    top: 4,
+    top: 5,
     left: 8,
-    flexDirection: 'row',
+    zIndex: 1,
   },
   adLabel: {
     fontSize: 9,
-    fontWeight: '600',
-    color: Colors.corporateBlue,
-    textTransform: 'uppercase',
+    fontWeight: '700',
+    color: Colors.textMuted,
     backgroundColor: Colors.iceBlue,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
     borderRadius: 2,
   },
-  mockLabel: {
-    fontSize: 9,
-    color: Colors.textMuted,
+  creativeImage: {
+    width: 76,
+    height: 76,
+    borderRadius: 6,
+    marginRight: 10,
+    marginTop: 10,
   },
   adContent: {
     flex: 1,
@@ -154,19 +301,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: Colors.textPrimary,
-    marginBottom: 2,
+    marginBottom: 3,
   },
   adBody: {
     fontSize: 12,
     color: Colors.textSecondary,
     lineHeight: 16,
   },
+  advertiser: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    marginTop: 4,
+  },
   ctaContainer: {
     backgroundColor: Colors.corporateBlue,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 4,
     marginLeft: 8,
+    marginTop: 12,
   },
   ctaText: {
     fontSize: 11,
@@ -176,4 +329,3 @@ const styles = StyleSheet.create({
 });
 
 export default AdBanner;
-

@@ -1,5 +1,6 @@
 import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
+import { AdBanner } from '../../components/AdBanner';
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Image, Alert as NativeAlert } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
@@ -215,14 +216,12 @@ export default function AlertsScreen() {
           </View>
         )}
 
-        {/* Mock Ad between groups */}
-        {(today.length > 0 || yesterday.length > 0) && earlier.length > 0 && (
+        {alerts.length > 0 && !error && (
           <View style={styles.adContainer}>
-            <Text style={styles.adLabel}>Sponsored</Text>
-            <View style={styles.adCard}>
-              <Text style={styles.adTitle}>Protect what matters</Text>
-              <Text style={styles.adBody}>Get R50,000 funeral cover for your family from only R89/month. No waiting period.</Text>
-            </View>
+            <AdBanner
+              placement="member_alerts"
+              size="banner"
+            />
           </View>
         )}
 
