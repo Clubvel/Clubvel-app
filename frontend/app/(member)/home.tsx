@@ -497,7 +497,7 @@ export default function MemberHomeScreen() {
             onPress={() => {}}
             style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFF8E8', borderRadius: 20, padding: 16, borderWidth: 2, borderColor: '#343A40', elevation: 12, shadowColor: '#000000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.25, shadowRadius: 12 }}
           >
-            <View style={{ minHeight: 54, backgroundColor: '#333A43', borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <View style={{ minHeight: 54, backgroundColor: '#0F5257', borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
               <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }}>Clubs &amp; Stokvels</Text>
               <TouchableOpacity
                 accessibilityRole="button"
