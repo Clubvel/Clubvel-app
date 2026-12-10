@@ -1692,7 +1692,7 @@ const styles = StyleSheet.create({
 
   destinationOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    backgroundColor: 'rgba(30,35,42,0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 18,
@@ -1712,7 +1712,11 @@ const styles = StyleSheet.create({
   },
   destinationHeader: {
     minHeight: 58,
-    backgroundColor: '#343A40',
+    backgroundColor: '#0F5257',
+    marginTop: 10,
+    marginHorizontal: 10,
+    borderRadius: 12,
+    marginBottom: 10,
     paddingLeft: 18,
     paddingRight: 12,
     flexDirection: 'row',
@@ -2023,8 +2027,10 @@ const styles = StyleSheet.create({
   },
   modalHeader: {
     minHeight: 58,
-    backgroundColor: '#343A40',
-    marginHorizontal: 0,
+    backgroundColor: '#0F5257',
+    marginTop: 10,
+    marginHorizontal: 10,
+    borderRadius: 12,
     marginBottom: 16,
     paddingLeft: 18,
     paddingRight: 12,

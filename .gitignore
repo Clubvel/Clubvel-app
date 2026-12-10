@@ -1276,3 +1276,18 @@ backend/server.py.club-photo-backup-*
 backend/server.py.club-photo-compat-*
 backend/server.py.club-photo-details-*
 .gitignore.backup-*
+
+# --- Clubvel local clutter (added 2026-12-10) ---
+.metro-cache/
+frontend/.metro-cache/
+*.bak
+*.bak-*
+*.backup-*
+*.before-*
+*.pre-*
+*.popup-*-backup-*
+*.swp
+frontend/android.before-*/
+.clubvel-*-backup-*/
+clubvel-*-backup-*/
+frontend/android/app/debug.keystore

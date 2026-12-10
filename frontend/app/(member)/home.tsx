@@ -455,7 +455,7 @@ export default function MemberHomeScreen() {
         <View style={styles.loadingContainer}><Text>{dashboardError}</Text><TouchableOpacity onPress={() => { setLoading(true); void fetchDashboard(); }}><Text>Retry</Text></TouchableOpacity></View> : (<>
       {/* Clubs & Stokvels — preserve the full mustard panel in both states */}
       <View style={{ backgroundColor: '#E4C447', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
-        <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}>CLUBS &amp; STOKVELS</Text>
+        <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}>Clubs &amp; Stokvels</Text>
         <View style={{ height: 180, alignItems: 'center', justifyContent: 'center' }}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -497,8 +497,8 @@ export default function MemberHomeScreen() {
             onPress={() => {}}
             style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFF8E8', borderRadius: 20, padding: 16, borderWidth: 2, borderColor: '#343A40', elevation: 12, shadowColor: '#000000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.25, shadowRadius: 12 }}
           >
-            <View style={{ minHeight: 54, backgroundColor: '#333A43', borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }}>CLUBS &amp; STOKVELS</Text>
+            <View style={{ minHeight: 54, backgroundColor: '#0F5257', borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800' }}>Clubs &amp; Stokvels</Text>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Close club actions"
@@ -561,7 +561,7 @@ export default function MemberHomeScreen() {
               </View>
               <ScrollView
                 style={{ flexShrink: 1 }}
-                contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 10, paddingBottom: 8 }}
+                contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingBottom: 8 }}
                 showsVerticalScrollIndicator
                 nestedScrollEnabled
               >
@@ -1357,7 +1357,7 @@ const styles = StyleSheet.create({
   inviteButtonText: { color: Colors.primary, fontSize: 15, fontWeight: '400' },
   clubPopupOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    backgroundColor: 'rgba(30,35,42,0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -1373,18 +1373,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 3,
     borderColor: '#343A40',
-    padding: 10,
+    padding: 0,
     overflow: 'hidden',
   },
   clubPopupHeader: {
     minHeight: 56,
-    backgroundColor: '#343A40',
+    backgroundColor: '#0F5257',
+    marginTop: 10,
+    marginHorizontal: 10,
     borderRadius: 12,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   clubPopupTitle: {
     color: '#FFFFFF',
@@ -1403,7 +1405,7 @@ const styles = StyleSheet.create({
   },
   createGroupOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    backgroundColor: 'rgba(30,35,42,0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 18,
@@ -1423,7 +1425,11 @@ const styles = StyleSheet.create({
   },
   createGroupHeader: {
     minHeight: 58,
-    backgroundColor: '#343A40',
+    backgroundColor: '#0F5257',
+    marginTop: 10,
+    marginHorizontal: 10,
+    borderRadius: 12,
+    marginBottom: 10,
     paddingLeft: 18,
     paddingRight: 12,
     flexDirection: 'row',
@@ -1451,7 +1457,7 @@ const styles = StyleSheet.create({
   },
   invitationsOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    backgroundColor: 'rgba(30,35,42,0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 18,
@@ -1471,7 +1477,11 @@ const styles = StyleSheet.create({
   },
   invitationsHeader: {
     minHeight: 58,
-    backgroundColor: '#343A40',
+    backgroundColor: '#0F5257',
+    marginTop: 10,
+    marginHorizontal: 10,
+    borderRadius: 12,
+    marginBottom: 10,
     paddingLeft: 18,
     paddingRight: 12,
     flexDirection: 'row',
