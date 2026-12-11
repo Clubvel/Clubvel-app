@@ -1088,6 +1088,8 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
     @router.get("/platform-admin/campaign-reports")
     async def campaign_reports(
         advertiser_id: Optional[str] = Query(default=None, max_length=64),
+        include_sample: bool = Query(default=True),
+        illustrative_cpm: Optional[float] = Query(default=None, ge=0, le=100000),
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     ):
         await current_platform_admin(credentials)
@@ -1095,66 +1097,109 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         campaign_query = {}
         if advertiser_id:
             campaign_query["advertiser_id"] = advertiser_id
+        if not include_sample:
+            campaign_query["is_sample"] = {"$ne": True}
 
         campaigns = [
             campaign async for campaign in
-            db.advertising_campaigns.find(
-                campaign_query,
-                {"_id": 0}
-            ).sort("created_at", -1)
+            db.advertising_campaigns.find(campaign_query, {"_id": 0}).sort("created_at", -1)
         ]
+        campaign_ids = [c["id"] for c in campaigns]
 
-        event_totals = {}
-        pipeline = [
-            {
-                "$group": {
+        per_campaign = {}
+        if campaign_ids:
+            pipeline = [
+                {"$match": {"campaign_id": {"$in": campaign_ids}}},
+                {"$group": {
                     "_id": {
                         "campaign_id": "$campaign_id",
                         "event_type": "$event_type",
+                        "placement": "$placement",
                     },
                     "count": {"$sum": 1},
-                }
-            }
-        ]
+                }},
+            ]
+            async for item in db.advertising_events.aggregate(pipeline):
+                cid = item["_id"]["campaign_id"]
+                kind = item["_id"]["event_type"]
+                placement = item["_id"]["placement"]
+                if kind not in {"impression", "click"}:
+                    continue
+                field = "impressions" if kind == "impression" else "clicks"
+                entry = per_campaign.setdefault(cid, {"impressions": 0, "clicks": 0, "placements": {}})
+                entry[field] += item["count"]
+                entry["placements"].setdefault(placement, {"impressions": 0, "clicks": 0})[field] += item["count"]
 
-        async for item in db.advertising_events.aggregate(pipeline):
-            key = item["_id"]["campaign_id"]
-            event_type = item["_id"]["event_type"]
-            event_totals.setdefault(key, {"impressions": 0, "clicks": 0})
+        def ctr_of(clicks, impressions):
+            return round(clicks / impressions * 100, 2) if impressions else 0.0
 
-            if event_type == "impression":
-                event_totals[key]["impressions"] = item["count"]
-            elif event_type == "click":
-                event_totals[key]["clicks"] = item["count"]
+        def spend_of(impressions):
+            if illustrative_cpm is None:
+                return None
+            return round(impressions / 1000 * illustrative_cpm, 2)
 
         reports = []
-        totals = {"campaigns": 0, "impressions": 0, "clicks": 0}
+        totals = {"campaigns": 0, "impressions": 0, "clicks": 0, "budget_allocated": 0.0}
+        by_slot = {}
+        by_placement = {}
 
         for campaign in campaigns:
-            counts = event_totals.get(
-                campaign["id"],
-                {"impressions": 0, "clicks": 0},
-            )
-            impressions = counts["impressions"]
-            clicks = counts["clicks"]
-            ctr = round((clicks / impressions) * 100, 2) if impressions else 0.0
+            counts = per_campaign.get(campaign["id"], {"impressions": 0, "clicks": 0, "placements": {}})
+            impressions, clicks = counts["impressions"], counts["clicks"]
+            slot = campaign.get("slot", "banner")
+            budget = float(campaign.get("budget") or 0)
 
             reports.append({
                 "campaign": campaign_public_view(campaign),
                 "impressions": impressions,
                 "clicks": clicks,
-                "ctr": ctr,
+                "ctr": ctr_of(clicks, impressions),
+                "budget": budget,
+                "currency": campaign.get("currency", "ZAR"),
+                "illustrative_spend": spend_of(impressions),
+                "slot": slot,
+                "is_sample": bool(campaign.get("is_sample", False)),
+                "placements": [
+                    {"placement": k, "impressions": v["impressions"], "clicks": v["clicks"],
+                     "ctr": ctr_of(v["clicks"], v["impressions"])}
+                    for k, v in counts["placements"].items()
+                ],
             })
 
             totals["campaigns"] += 1
             totals["impressions"] += impressions
             totals["clicks"] += clicks
+            totals["budget_allocated"] += budget
+            bucket = by_slot.setdefault(slot, {"campaigns": 0, "impressions": 0, "clicks": 0})
+            bucket["campaigns"] += 1
+            bucket["impressions"] += impressions
+            bucket["clicks"] += clicks
+            for k, v in counts["placements"].items():
+                pb = by_placement.setdefault(k, {"impressions": 0, "clicks": 0})
+                pb["impressions"] += v["impressions"]
+                pb["clicks"] += v["clicks"]
 
-        totals["ctr"] = (
-            round((totals["clicks"] / totals["impressions"]) * 100, 2)
-            if totals["impressions"] else 0.0
-        )
+        totals["ctr"] = ctr_of(totals["clicks"], totals["impressions"])
+        totals["illustrative_spend"] = spend_of(totals["impressions"])
+        for b in by_slot.values():
+            b["ctr"] = ctr_of(b["clicks"], b["impressions"])
+        for b in by_placement.values():
+            b["ctr"] = ctr_of(b["clicks"], b["impressions"])
 
-        return {"items": reports, "totals": totals}
+        return {
+            "items": reports,
+            "totals": totals,
+            "by_slot": by_slot,
+            "by_placement": by_placement,
+            "notes": {
+                "events": "Impressions and clicks are recorded app events.",
+                "spend": (
+                    "illustrative_spend is impressions/1000 x the supplied CPM. "
+                    "It is not billed spend."
+                    if illustrative_cpm is not None else
+                    "No spend is calculated. budget_allocated is campaign budget, not spend."
+                ),
+            },
+        }
 
     return router
