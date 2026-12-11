@@ -195,6 +195,7 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
             "status": "approved",
             "country": "ZA",
             "placements": placement,
+            "slot": {"$ne": "spotlight"},
         }).sort("created_at", -1).limit(100)
 
         eligible = []
@@ -314,8 +315,62 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
                 "creative_url": selected.get("creative_url"),
                 "advertiser_name": selected["_delivery_advertiser_name"],
                 "placement": placement,
+                "cta_label": selected.get("cta_label"),
+                "cta_url": selected.get("cta_url"),
+                "is_sample": bool(selected.get("is_sample", False)),
             }
         }
+
+    @router.get("/advertising/spotlight")
+    async def get_spotlight(
+        placement: str = Query(..., min_length=3, max_length=64),
+        limit: int = Query(3, ge=1, le=10),
+        authorization: Optional[str] = Header(default=None),
+    ):
+        authenticated_user_id(authorization)
+        if placement not in ALLOWED_PLACEMENTS:
+            raise HTTPException(status_code=422, detail="Invalid advertising placement.")
+
+        today = datetime.now(timezone.utc).date()
+        cursor = db.advertising_campaigns.find({
+            "status": "approved",
+            "country": "ZA",
+            "slot": "spotlight",
+            "placements": placement,
+        }).sort("created_at", -1).limit(50)
+
+        items = []
+        async for campaign in cursor:
+            if campaign.get("creative_type") not in {"image", "text"}:
+                continue
+            start = _as_date(campaign.get("start_date"))
+            end = _as_date(campaign.get("end_date"))
+            if not start or not end or not (start <= today <= end):
+                continue
+            advertiser = await db.advertisers.find_one({
+                "id": campaign.get("advertiser_id"),
+                "status": "approved",
+            })
+            if not advertiser:
+                continue
+            items.append({
+                "id": campaign["id"],
+                "headline": campaign.get("headline", ""),
+                "body": campaign.get("body", ""),
+                "creative_type": campaign.get("creative_type", "text"),
+                "creative_url": campaign.get("creative_url"),
+                "advertiser_name": advertiser.get(
+                    "organization_name", campaign.get("advertiser_name", "")
+                ),
+                "placement": placement,
+                "slot": "spotlight",
+                "cta_label": campaign.get("cta_label"),
+                "cta_url": campaign.get("cta_url"),
+                "is_sample": bool(campaign.get("is_sample", False)),
+            })
+            if len(items) >= limit:
+                break
+        return {"items": items}
 
     class AdEvent(BaseModel):
         campaign_id: str = Field(min_length=1, max_length=64)

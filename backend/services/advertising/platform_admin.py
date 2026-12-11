@@ -782,6 +782,24 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         budget: float = Field(gt=0, le=1000000000)
         currency: str = Field(default="ZAR", pattern="^[A-Z]{3}$")
         country: str = Field(default="ZA", min_length=2, max_length=2)
+        slot: str = Field(default="banner", pattern="^(banner|spotlight)$")
+        cta_label: Optional[str] = Field(default=None, min_length=2, max_length=40)
+        cta_url: Optional[str] = Field(default=None, max_length=1000)
+
+        @field_validator("cta_label")
+        @classmethod
+        def trim_cta_label(cls, value):
+            return value.strip() if value else value
+
+        @field_validator("cta_url")
+        @classmethod
+        def validate_cta_url(cls, value):
+            if value is None:
+                return value
+            value = value.strip()
+            if not re.fullmatch(r"https://[^\s]+", value):
+                raise ValueError("CTA link must start with https://")
+            return value
 
         @field_validator("name", "objective", "headline", "body")
         @classmethod
@@ -828,12 +846,38 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
         end_date: Optional[date] = None
         budget: Optional[float] = Field(default=None, gt=0, le=1000000000)
         currency: Optional[str] = Field(default=None, pattern="^[A-Z]{3}$")
+        slot: Optional[str] = Field(default=None, pattern="^(banner|spotlight)$")
+        cta_label: Optional[str] = Field(default=None, min_length=2, max_length=40)
+        cta_url: Optional[str] = Field(default=None, max_length=1000)
+
+        @field_validator("cta_label")
+        @classmethod
+        def trim_cta_label(cls, value):
+            return value.strip() if value else value
+
+        @field_validator("cta_url")
+        @classmethod
+        def validate_cta_url(cls, value):
+            if value is None:
+                return value
+            value = value.strip()
+            if not re.fullmatch(r"https://[^\s]+", value):
+                raise ValueError("CTA link must start with https://")
+            return value
 
     class CampaignStatusChange(BaseModel):
         status: str = Field(pattern="^(approved|rejected|paused|resumed)$")
         reason: Optional[str] = Field(default=None, max_length=500)
 
     def campaign_public_view(record: dict) -> dict:
+        view = _campaign_public_view_base(record)
+        view["slot"] = record.get("slot", "banner")
+        view["cta_label"] = record.get("cta_label")
+        view["cta_url"] = record.get("cta_url")
+        view["is_sample"] = bool(record.get("is_sample", False))
+        return view
+
+    def _campaign_public_view_base(record: dict) -> dict:
         return {key: value for key, value in record.items() if key != "_id"}
 
     async def ensure_campaign_indexes() -> None:
@@ -899,6 +943,10 @@ def create_platform_admin_router(db, pwd_context, limiter) -> APIRouter:
             "budget": data.budget,
             "currency": data.currency,
             "country": data.country,
+            "slot": data.slot,
+            "cta_label": data.cta_label,
+            "cta_url": data.cta_url,
+            "is_sample": False,
             "status": "draft",
             "created_at": now,
             "updated_at": now,
