@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
+import { AdBanner } from '../../components/AdBanner';
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Image, Modal, Alert as NativeAlert } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
@@ -9,7 +10,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import axios from 'axios';
 import { format } from 'date-fns';
-import { AdBanner } from '../../components/AdBanner';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 
 interface Club {
@@ -328,7 +328,7 @@ export default function AlertsScreen() {
 
             <View style={{ marginHorizontal: -16 }}>
               <ClubvelSpotlight placement="member_community" />
-              <AdBanner fullWidth charcoal />
+              <AdBanner placement="member_alerts" fullWidth charcoal />
             </View>
 
             {chatsExpanded && (

@@ -411,7 +411,7 @@ export default function ReportsScreen() {
 
         </>)}
         {/* Ad Banner */}
-        <AdBanner size="banner" />
+        <AdBanner placement="treasurer_reports" size="banner" />
         <ClubvelSpotlight placement="treasurer_reports" />
       </ScrollView>
     </View>

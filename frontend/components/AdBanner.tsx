@@ -1,10 +1,41 @@
-import React, {useState, useEffect, useCallback, useRef} from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import axios from 'axios';
 import { Colors } from '../constants/Colors';
-import { bannerCampaigns } from '../services/adCampaigns';
+import { useAuth } from '../contexts/AuthContext';
 
+type AdPlacement =
+  | 'member_home'
+  | 'member_claims'
+  | 'member_payments'
+  | 'member_alerts'
+  | 'member_community'
+  | 'member_club'
+  | 'treasurer_dashboard'
+  | 'treasurer_contributions'
+  | 'treasurer_reports'
+  | 'treasurer_members'
+  | 'treasurer_claims';
+
+interface DeliveredAd {
+  id: string;
+  headline: string;
+  body: string;
+  creative_type: 'image' | 'text';
+  creative_url?: string | null;
+  advertiser_name?: string;
+  placement: AdPlacement;
+}
 
 interface AdBannerProps {
+  placement: AdPlacement;
   size?: 'banner' | 'largeBanner' | 'mediumRectangle';
   style?: any;
   fullWidth?: boolean;
@@ -12,41 +43,195 @@ interface AdBannerProps {
   charcoal?: boolean;
 }
 
-export const AdBanner: React.FC<AdBannerProps> = ({ size = 'banner', style, fullWidth = false, terracotta = false, charcoal = false }) => {
-  const [campaignIndex, setCampaignIndex] = useState(0);
-  const campaign = bannerCampaigns[campaignIndex];
+const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+const makeEventId = () =>
+  `ad-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+
+export const AdBanner: React.FC<AdBannerProps> = ({
+  placement,
+  size = 'banner',
+  style,
+  fullWidth = false,
+  terracotta = false,
+  charcoal = false,
+}) => {
+  const { token } = useAuth();
+  const [ad, setAd] = useState<DeliveredAd | null>(null);
+  const [loading, setLoading] = useState(true);
+  const impressionSent = useRef<string | null>(null);
 
   useEffect(() => {
-    if (bannerCampaigns.length < 2) return;
-    const interval = setInterval(() => {
-      setCampaignIndex(current => (current + 1) % bannerCampaigns.length);
-    }, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    let active = true;
 
-  const handleAdPress = () => {
-    console.log('[Clubvel campaign preview]', campaign.id);
+    const loadAd = async () => {
+      if (!token || !API_URL) {
+        if (active) {
+          setAd(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const response = await axios.get(
+          `${API_URL}/api/advertising/delivery`,
+          {
+            params: { placement },
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 12000,
+          },
+        );
+        if (active) {
+          const delivered = response.data?.ad as DeliveredAd | null;
+          setAd(
+            delivered &&
+            delivered.placement === placement &&
+            ['image', 'text'].includes(delivered.creative_type)
+              ? delivered
+              : null,
+          );
+          impressionSent.current = null;
+        }
+      } catch (error: any) {
+        if (active) {
+          setAd(null);
+          console.warn(
+            '[Advertising] Could not load campaign:',
+            error.response?.data?.detail || error.message,
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadAd();
+    return () => {
+      active = false;
+    };
+  }, [placement, token]);
+
+  const recordEvent = async (
+    campaign: DeliveredAd,
+    eventType: 'impression' | 'click',
+  ) => {
+    if (!token || !API_URL) return;
+
+    // Keep one ID across attempts so a timeout/retry cannot create
+    // a second impression or click for the same interaction.
+    const eventId = makeEventId();
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await axios.post(
+          `${API_URL}/api/advertising/events`,
+          {
+            campaign_id: campaign.id,
+            event_id: eventId,
+            event_type: eventType,
+            placement,
+          },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 10000,
+          },
+        );
+
+        return;
+      } catch (error: any) {
+        const status = error.response?.status;
+        const retryable = !status || status >= 500;
+
+        if (attempt === 0 && retryable) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+
+        console.warn(
+          `[Advertising] ${eventType} event was not recorded:`,
+          error.response?.data?.detail || error.message,
+        );
+        return;
+      }
+    }
   };
+
+  useEffect(() => {
+    if (!ad || impressionSent.current === ad.id) return;
+    impressionSent.current = ad.id;
+    void recordEvent(ad, 'impression');
+  }, [ad?.id, token, placement]);
+
+  const handleAdPress = async () => {
+    if (!ad) return;
+    void recordEvent(ad, 'click');
+
+    // The current campaign model has no separate landing-page field.
+    // Open an HTTPS creative URL when supplied; otherwise record the click only.
+    const url = ad.creative_url;
+    if (url && /^https:\/\//i.test(url)) {
+      try {
+        await Linking.openURL(url);
+      } catch (error) {
+        console.warn('[Advertising] Could not open campaign creative.', error);
+      }
+    }
+  };
+
+  if (loading || !ad) return null;
+
+  const imageUrl =
+    ad.creative_type === 'image' &&
+    ad.creative_url &&
+    /^https:\/\//i.test(ad.creative_url)
+      ? ad.creative_url
+      : null;
 
   return (
     <View style={[styles.container, style]}>
       <TouchableOpacity
-        style={[styles.mockAdContainer, fullWidth && styles.fullWidthAdContainer, terracotta && styles.terracottaAdContainer, charcoal && styles.charcoalAdContainer]}
+        accessibilityRole="button"
+        accessibilityLabel={`Advertisement: ${ad.headline}`}
+        style={[
+          styles.adContainer,
+          size === 'largeBanner' && styles.largeBanner,
+          size === 'mediumRectangle' && styles.mediumRectangle,
+          fullWidth && styles.fullWidthAdContainer,
+          terracotta && styles.terracottaAdContainer,
+          charcoal && styles.charcoalAdContainer,
+        ]}
         onPress={handleAdPress}
         activeOpacity={0.9}
-        accessibilityRole="button"
-        accessibilityLabel={`Illustrative advertisement: ${campaign.title}`}
       >
         <View style={styles.adLabelContainer}>
-          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel, charcoal && styles.charcoalAdLabel]}>Ad</Text>
-          <Text style={[styles.mockLabel, terracotta && styles.terracottaText, charcoal && styles.charcoalText]}> (Demo)</Text>
+          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel, charcoal && styles.charcoalAdLabel]}>SPONSORED</Text>
         </View>
+
+        {imageUrl ? (
+          <Image
+            source={{ uri: imageUrl }}
+            style={styles.creativeImage}
+            resizeMode="cover"
+            accessibilityLabel={ad.headline}
+          />
+        ) : null}
+
         <View style={styles.adContent}>
-          <Text style={[styles.adTitle, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={1}>{campaign.title}</Text>
-          <Text style={[styles.adBody, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={2}>{campaign.body}</Text>
+          <Text style={[styles.adTitle, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={2}>
+            {ad.headline}
+          </Text>
+          <Text style={[styles.adBody, terracotta && styles.terracottaText, charcoal && styles.charcoalText]} numberOfLines={3}>
+            {ad.body}
+          </Text>
+          {ad.advertiser_name ? (
+            <Text style={[styles.advertiser, terracotta && styles.terracottaText, charcoal && styles.charcoalText]}>{ad.advertiser_name}</Text>
+          ) : null}
         </View>
+
         <View style={[styles.ctaContainer, terracotta && styles.terracottaCta, charcoal && styles.charcoalCta]}>
-          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText, charcoal && styles.charcoalCtaText]}>{campaign.ctaLabel}</Text>
+          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText, charcoal && styles.charcoalCtaText]}>Learn More</Text>
         </View>
       </TouchableOpacity>
     </View>
@@ -154,16 +339,17 @@ export const useRewardedAd = (
 
   return { isLoaded, error, showRewardedAd, loadRewardedAd };
 };
+
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     width: '100%',
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  mockAdContainer: {
+  adContainer: {
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 340,
     backgroundColor: Colors.white,
     borderRadius: 8,
     borderWidth: 1,
@@ -171,6 +357,69 @@ const styles = StyleSheet.create({
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  largeBanner: {
+    maxWidth: 400,
+  },
+  mediumRectangle: {
+    minHeight: 180,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  adLabelContainer: {
+    position: 'absolute',
+    top: 5,
+    left: 8,
+    zIndex: 1,
+  },
+  adLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: Colors.textMuted,
+    backgroundColor: Colors.iceBlue,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 2,
+  },
+  creativeImage: {
+    width: 76,
+    height: 76,
+    borderRadius: 6,
+    marginRight: 10,
+    marginTop: 10,
+  },
+  adContent: {
+    flex: 1,
+    paddingTop: 12,
+  },
+  adTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    marginBottom: 3,
+  },
+  adBody: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 16,
+  },
+  advertiser: {
+    fontSize: 10,
+    color: Colors.textMuted,
+    marginTop: 4,
+  },
+  ctaContainer: {
+    backgroundColor: Colors.corporateBlue,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 4,
+    marginLeft: 8,
+    marginTop: 12,
+  },
+  ctaText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.white,
   },
   fullWidthAdContainer: { maxWidth: '100%' },
   terracottaAdContainer: { backgroundColor: '#D96540', borderColor: '#D96540' },
@@ -183,56 +432,6 @@ const styles = StyleSheet.create({
   charcoalText: { color: '#FFFFFF' },
   charcoalCta: { backgroundColor: '#FFFFFF' },
   charcoalCtaText: { color: '#343A40' },
-  adLabelContainer: {
-    position: 'absolute',
-    top: 4,
-    left: 8,
-    flexDirection: 'row',
-  },
-  adLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    color: Colors.corporateBlue,
-    textTransform: 'uppercase',
-    backgroundColor: Colors.iceBlue,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 2,
-  },
-  mockLabel: {
-    fontSize: 9,
-    color: Colors.textMuted,
-  },
-  adContent: {
-    flex: 1,
-    minWidth: 0,
-    paddingTop: 12,
-  },
-  adTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    marginBottom: 2,
-  },
-  adBody: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    lineHeight: 16,
-  },
-  ctaContainer: {
-    backgroundColor: Colors.corporateBlue,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 4,
-    marginLeft: 8,
-    flexShrink: 0,
-  },
-  ctaText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.white,
-  },
 });
 
 export default AdBanner;
-

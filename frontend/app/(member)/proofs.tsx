@@ -126,12 +126,12 @@ export default function ProofOfPaymentsScreen() {
   const [showClubModal, setShowClubModal] = useState(false);
   const [clubsOwner, setClubsOwner] = useState<string | null>(null);
   const [clubs, setClubs] = useState<Club[]>([]);
+  const [clubsError, setClubsError] = useState(false);
   const flexibleOwner = useRef<string | null>(null);
   const [selectedFlexibleClub, setSelectedFlexibleClub] = useState<Club | null>(null);
   const [flexibleAmount, setFlexibleAmount] = useState('');
   const [uploading, setUploading] = useState(false);
   const [loadingClubs, setLoadingClubs] = useState(false);
-  const [clubsError, setClubsError] = useState(false);
   const clubsErrorRef = useRef(clubsError);
   clubsErrorRef.current = clubsError;
   const [proofs, setProofs] = useState<Proof[]>([]);
@@ -494,6 +494,10 @@ export default function ProofOfPaymentsScreen() {
   useFocusEffect(useCallback(() => {
     if (!clubScoped) void fetchClubs();
   }, [clubScoped, fetchClubs]));
+
+  useFocusEffect(useCallback(() => {
+    void fetchClubs();
+  }, [requestContext]));
 
   const handleUploadPress = async () => {
     if (proofReadFailed.current || proofsError || latestAction.current !== actionContext || !screenActive.current || !routeReady || uploadPending.current) return;
@@ -1005,7 +1009,7 @@ export default function ProofOfPaymentsScreen() {
         )}
 
         <ClubvelSpotlight placement="member_payments" />
-        <AdBanner fullWidth charcoal />
+        <AdBanner placement="member_payments" fullWidth charcoal />
 
 
         {expandedPaymentsMenu === 'contributions' && <Modal visible transparent animationType="fade" onRequestClose={() => setExpandedPaymentsMenu(null)}>

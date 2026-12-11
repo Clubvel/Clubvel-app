@@ -26,6 +26,8 @@ import uuid
 from datetime import UTC, date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from passlib.context import CryptContext
+from services.advertising.platform_admin import create_platform_admin_router
+from services.advertising.delivery import create_ad_delivery_router
 from jose import JWTError, jwt
 import random
 import base64
@@ -50,7 +52,6 @@ from services.intelligence.schemas import SummaryContext
 from services.phone_numbers import normalize_phone, phone_aliases, phone_identity_query
 from services.auth_otp import AuthOTP, OTPError, runtime_mock_otp_allowed
 from services.advertising.router import create_advertising_router
-from services.advertising.platform_admin import create_platform_admin_router
 
 from services.admin_invitations import (
     reserve_invitation, accepting_slot, release_slot, grant_decision,
@@ -4738,6 +4739,7 @@ async def reconcile_reward_fulfilments(
 
 api_router.include_router(create_advertising_router(db, pwd_context, limiter))
 api_router.include_router(create_platform_admin_router(db, pwd_context, limiter))
+api_router.include_router(create_ad_delivery_router(db, authenticated_user_id))
 app.include_router(api_router)
 
 app.add_middleware(

@@ -1,6 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
+import { AdBanner } from '../../components/AdBanner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,7 +22,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/Colors';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
-import { AdBanner } from '../../components/AdBanner';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePersonalClaims, PersonalClaim } from '../../hooks/usePersonalClaims';
 
@@ -387,7 +387,7 @@ export default function ClaimsScreen() {
 
         <View style={{ marginHorizontal: -16 }}>
           <ClubvelSpotlight placement="member_claims" />
-          <AdBanner fullWidth charcoal />
+          <AdBanner placement="member_claims" fullWidth charcoal />
         </View>
 
         {payoutsOnly && <Text style={styles.sectionTitle}>Upcoming Payouts</Text>}

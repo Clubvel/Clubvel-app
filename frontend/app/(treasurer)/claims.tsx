@@ -471,7 +471,7 @@ export default function TreasurerClaimsScreen() {
               </View>
             )}
 
-            <AdBanner size="banner" />
+            <AdBanner placement="treasurer_claims" size="banner" />
         <ClubvelSpotlight placement="treasurer_claims" />
           </>
         )}

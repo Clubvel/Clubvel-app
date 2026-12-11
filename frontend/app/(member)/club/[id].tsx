@@ -418,7 +418,7 @@ export default function ClubDetailScreen() {
           </TouchableOpacity>
         </View>
         <ClubvelSpotlight placement="member_club" />
-        <AdBanner fullWidth charcoal />
+        <AdBanner placement="member_club" fullWidth charcoal />
       </ScrollView>
 
       <Modal

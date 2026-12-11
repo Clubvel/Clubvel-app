@@ -602,7 +602,7 @@ export default function MemberHomeScreen() {
         </Modal>
 
       {/* Advertising placements */}
-      <AdBanner fullWidth charcoal />
+      <AdBanner placement="member_home" fullWidth charcoal />
       <ClubvelSpotlight placement="member_home" />
      </>)}
     </ScrollView>

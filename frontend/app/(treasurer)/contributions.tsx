@@ -336,7 +336,7 @@ export default function ContributionsScreen() {
         ))}
         
         {/* Ad Banner */}
-        <AdBanner size="banner" />
+        <AdBanner placement="treasurer_contributions" size="banner" />
         <ClubvelSpotlight placement="treasurer_contributions" />
       </ScrollView>
 

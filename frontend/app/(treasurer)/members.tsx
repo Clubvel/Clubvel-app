@@ -290,7 +290,7 @@ export default function MembersScreen() {
         </TouchableOpacity>
 
         {/* Ad Banner */}
-        <AdBanner size="banner" />
+        <AdBanner placement="treasurer_members" size="banner" />
         <ClubvelSpotlight placement="treasurer_members" />
 
         <View style={{ height: 32 }} />
