@@ -32,6 +32,9 @@ interface DeliveredAd {
   creative_url?: string | null;
   advertiser_name?: string;
   placement: AdPlacement;
+  cta_label?: string | null;
+  cta_url?: string | null;
+  is_sample?: boolean;
 }
 
 interface AdBannerProps {
@@ -170,7 +173,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
 
     // The current campaign model has no separate landing-page field.
     // Open an HTTPS creative URL when supplied; otherwise record the click only.
-    const url = ad.creative_url;
+    const url = ad.cta_url;
     if (url && /^https:\/\//i.test(url)) {
       try {
         await Linking.openURL(url);
@@ -206,7 +209,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
         activeOpacity={0.9}
       >
         <View style={styles.adLabelContainer}>
-          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel, charcoal && styles.charcoalAdLabel]}>SPONSORED</Text>
+          <Text style={[styles.adLabel, terracotta && styles.terracottaAdLabel, charcoal && styles.charcoalAdLabel]}>{ad.is_sample ? 'SPONSORED · SAMPLE' : 'SPONSORED'}</Text>
         </View>
 
         {imageUrl ? (
@@ -231,7 +234,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
         </View>
 
         <View style={[styles.ctaContainer, terracotta && styles.terracottaCta, charcoal && styles.charcoalCta]}>
-          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText, charcoal && styles.charcoalCtaText]}>Learn More</Text>
+          <Text style={[styles.ctaText, terracotta && styles.terracottaCtaText, charcoal && styles.charcoalCtaText]}>{ad.cta_label || 'Learn More'}</Text>
         </View>
       </TouchableOpacity>
     </View>
