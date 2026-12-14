@@ -386,8 +386,8 @@ export default function ClaimsScreen() {
         )}
 
         <View style={{ marginHorizontal: -16 }}>
-          <ClubvelSpotlight placement="member_claims" />
           <AdBanner placement="member_claims" fullWidth charcoal />
+          <ClubvelSpotlight placement="member_claims" />
         </View>
 
         {payoutsOnly && <Text style={styles.sectionTitle}>Upcoming Payouts</Text>}

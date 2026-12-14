@@ -318,6 +318,8 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
                 "cta_label": selected.get("cta_label"),
                 "cta_url": selected.get("cta_url"),
                 "is_sample": bool(selected.get("is_sample", False)),
+                "brand_color": selected.get("brand_color"),
+                "accent_color": selected.get("accent_color"),
             }
         }
 
@@ -341,7 +343,7 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
 
         items = []
         async for campaign in cursor:
-            if campaign.get("creative_type") not in {"image", "text"}:
+            if campaign.get("creative_type") not in {"image", "text", "video"}:
                 continue
             start = _as_date(campaign.get("start_date"))
             end = _as_date(campaign.get("end_date"))
@@ -362,11 +364,14 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
                 "advertiser_name": advertiser.get(
                     "organization_name", campaign.get("advertiser_name", "")
                 ),
+                "logo_url": advertiser.get("logo_url"),
                 "placement": placement,
                 "slot": "spotlight",
                 "cta_label": campaign.get("cta_label"),
                 "cta_url": campaign.get("cta_url"),
                 "is_sample": bool(campaign.get("is_sample", False)),
+                "brand_color": campaign.get("brand_color"),
+                "accent_color": campaign.get("accent_color"),
             })
             if len(items) >= limit:
                 break
@@ -396,7 +401,7 @@ def create_ad_delivery_router(db, authenticated_user_id: Callable) -> APIRouter:
         if not campaign:
             raise HTTPException(status_code=404, detail="Campaign is no longer available.")
 
-        if campaign.get("creative_type") not in {"image", "text"}:
+        if campaign.get("creative_type") not in {"image", "text", "video"}:
             raise HTTPException(status_code=404, detail="Campaign creative type is not supported.")
 
         today = datetime.now(timezone.utc).date()

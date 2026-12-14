@@ -1,270 +1,480 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal,
-  StatusBar,
-  FlatList,
-  Dimensions,
   Image,
   Linking,
-  ListRenderItemInfo,
+  LayoutChangeEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { recordAdEvent } from '../services/adTracking';
 
 const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-const FEED_HEADER_HEIGHT = 58;
-const FEED_PAGE_HEIGHT = SCREEN_HEIGHT - FEED_HEADER_HEIGHT;
-const BACKGROUNDS = ['#D96540', '#343A40', '#2F5D62', '#6B4E71'];
 
 type SpotlightItem = {
   id: string;
   headline: string;
   body: string;
-  creative_type: 'image' | 'text';
+  creative_type?: 'image' | 'text' | 'video';
   creative_url?: string | null;
   advertiser_name?: string;
+  logo_url?: string | null;
   placement: string;
   cta_label?: string | null;
   cta_url?: string | null;
   is_sample?: boolean;
+  brand_color?: string | null;
+  accent_color?: string | null;
+};
+
+type ItemLayout = {
+  y: number;
+  height: number;
+};
+
+type SpotlightProps = {
+  placement?: string;
+  scrollY?: number;
+  viewportHeight?: number;
 };
 
 const isHttps = (value?: string | null): value is string =>
   !!value && /^https:\/\//i.test(value);
 
+const readableOn = (hex: string) => {
+  const h = hex.replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return '#FFFFFF';
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#10151D' : '#FFFFFF';
+};
+
+function SpotlightVideo({ uri, visible }: { uri: string; visible: boolean }) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = true;
+    instance.muted = true;
+    instance.pause();
+  });
+
+  useEffect(() => {
+    if (visible) {
+      player.play();
+    } else {
+      player.pause();
+    }
+
+    return () => {
+      player.pause();
+    };
+  }, [player, visible]);
+
+  return (
+    <VideoView
+      player={player}
+      style={styles.video}
+      contentFit="cover"
+      nativeControls={false}
+      allowsFullscreen={false}
+    />
+  );
+}
+
 export default function ClubvelSpotlight({
   placement = 'member_home',
-}: {
-  placement?: string;
-}) {
+  scrollY = 0,
+  viewportHeight = 0,
+}: SpotlightProps) {
   const { token } = useAuth();
   const [items, setItems] = useState<SpotlightItem[]>([]);
-  const [showFeed, setShowFeed] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [spotlightTop, setSpotlightTop] = useState(0);
+  const [itemLayouts, setItemLayouts] = useState<Record<string, ItemLayout>>({});
   const seen = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    let active = true;
-    const load = async () => {
+    let alive = true;
+
+    (async () => {
       if (!token || !API_URL) {
         setItems([]);
         return;
       }
+
       try {
         const response = await axios.get(`${API_URL}/api/advertising/spotlight`, {
           params: { placement, limit: 5 },
           headers: { Authorization: `Bearer ${token}` },
           timeout: 12000,
         });
-        if (active) {
-          const list = (response.data?.items ?? []) as SpotlightItem[];
-          setItems(list.filter(i => i.placement === placement));
+
+        if (alive) {
+          setItems(
+            ((response.data?.items ?? []) as SpotlightItem[])
+              .filter(item => item.placement === placement)
+          );
         }
       } catch (error: any) {
-        if (active) setItems([]);
+        if (alive) setItems([]);
         console.warn(
           '[Spotlight] Could not load:',
-          error.response?.data?.detail || error.message,
+          error.response?.data?.detail || error.message
         );
       }
-    };
-    void load();
+    })();
+
     return () => {
-      active = false;
+      alive = false;
     };
   }, [placement, token]);
 
-  // One impression per story each time the feed is opened.
-  useEffect(() => {
-    if (!showFeed) {
-      seen.current = new Set();
-      return;
-    }
-    const item = items[activeIndex];
-    if (!item || seen.current.has(item.id)) return;
-    seen.current.add(item.id);
-    void recordAdEvent(token, item.id, placement, 'impression');
-  }, [showFeed, activeIndex, items, token, placement]);
+  const visibleItems = useMemo(() => {
+    if (viewportHeight <= 0) return new Set<string>();
 
-  const handleCta = async (item: SpotlightItem) => {
-    void recordAdEvent(token, item.id, placement, 'click');
-    if (isHttps(item.cta_url)) {
-      try {
-        await Linking.openURL(item.cta_url);
-      } catch (error) {
-        console.warn('[Spotlight] Could not open link.', error);
+    const visible = new Set<string>();
+    const viewportTop = scrollY;
+    const viewportBottom = scrollY + viewportHeight;
+
+    items.forEach(item => {
+      const layout = itemLayouts[item.id];
+      if (!layout) return;
+
+      const top = spotlightTop + layout.y;
+      const bottom = top + layout.height;
+      const visiblePixels = Math.max(
+        0,
+        Math.min(bottom, viewportBottom) - Math.max(top, viewportTop)
+      );
+
+      if (visiblePixels >= Math.min(layout.height * 0.25, 120)) {
+        visible.add(item.id);
       }
+    });
+
+    return visible;
+  }, [items, itemLayouts, spotlightTop, scrollY, viewportHeight]);
+
+  useEffect(() => {
+    items.forEach(item => {
+      if (!visibleItems.has(item.id) || seen.current.has(item.id)) return;
+
+      seen.current.add(item.id);
+      void recordAdEvent(token, item.id, placement, 'impression');
+    });
+  }, [items, visibleItems, token, placement]);
+
+  const onSpotlightLayout = (event: LayoutChangeEvent) => {
+    setSpotlightTop(event.nativeEvent.layout.y);
+  };
+
+  const updateItemLayout = (id: string, event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+
+    setItemLayouts(previous => {
+      const current = previous[id];
+      if (current && current.y === y && current.height === height) {
+        return previous;
+      }
+      return { ...previous, [id]: { y, height } };
+    });
+  };
+
+  const openCta = async (item: SpotlightItem) => {
+    if (!isHttps(item.cta_url)) return;
+
+    void recordAdEvent(token, item.id, placement, 'click');
+
+    try {
+      await Linking.openURL(item.cta_url);
+    } catch (error) {
+      console.warn('[Spotlight] Could not open CTA:', error);
     }
   };
 
   if (items.length === 0) return null;
 
-  const renderItem = ({ item, index }: ListRenderItemInfo<SpotlightItem>) => {
-    const imageUrl =
-      item.creative_type === 'image' && isHttps(item.creative_url) ? item.creative_url : null;
-    return (
-      <View style={[styles.feedPage, { height: FEED_PAGE_HEIGHT }]}>
-        <View style={[styles.creative, { backgroundColor: BACKGROUNDS[index % BACKGROUNDS.length] }]}>
-          {imageUrl ? (
-            <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
-          ) : null}
-          {item.advertiser_name ? (
-            <Text style={styles.advertiser}>{item.advertiser_name.toUpperCase()}</Text>
-          ) : null}
-          <Text style={styles.headline}>{item.headline}</Text>
-          <Text style={styles.description}>{item.body}</Text>
-          {item.is_sample ? (
-            <Text style={styles.demoNotice}>
-              Sample advertisement. Fictional advertiser, shown for demonstration.
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={styles.feedBottom}>
-          <View style={styles.feedMeta}>
-            <View style={styles.pillRow}>
-              <View style={styles.sponsoredPill}>
-                <Text style={styles.sponsoredText}>SPONSORED</Text>
-              </View>
-              {item.is_sample ? (
-                <View style={[styles.sponsoredPill, styles.samplePill]}>
-                  <Text style={styles.sponsoredText}>SAMPLE</Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={styles.feedCounter}>
-              {index + 1} / {items.length}
-            </Text>
-          </View>
-          {isHttps(item.cta_url) ? (
-            <TouchableOpacity
-              style={styles.ctaButton}
-              onPress={() => void handleCta(item)}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.cta_label || 'Learn more'}, opens advertiser website`}
-            >
-              <Text style={styles.ctaText}>{(item.cta_label || 'Learn more').toUpperCase()}</Text>
-              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </View>
-    );
-  };
-
   return (
-    <>
-      <View style={styles.card} accessibilityLabel="Clubvel Spotlight sponsored stories">
-        <View style={styles.topRow}>
-          <Text style={styles.sectionTitle}>CLUBVEL SPOTLIGHT</Text>
-          <Text style={styles.preview}>SPONSORED STORIES</Text>
+    <View style={styles.wrap} onLayout={onSpotlightLayout}>
+      <View style={styles.sectionHeading}>
+        <View style={styles.headingIcon}>
+          <Ionicons name="sparkles" size={19} color="#26352D" />
         </View>
-        <TouchableOpacity
-          style={styles.feature}
-          onPress={() => {
-            setActiveIndex(0);
-            setShowFeed(true);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Open Clubvel Spotlight sponsored stories"
-        >
-          <View style={styles.playCircle}>
-            <Ionicons name="play" size={20} color="#FFFFFF" />
-          </View>
-          <View style={styles.featureCopy}>
-            <Text style={styles.featureTitle}>Stories, offers and opportunities</Text>
-            <Text style={styles.featureSubtitle}>Explore sponsored stories on Clubvel</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
-        </TouchableOpacity>
+        <View style={styles.headingCopy}>
+          <Text style={styles.sectionTitle}>Clubvel Spotlight</Text>
+          <Text style={styles.sectionSubtitle}>Offers and stories from our partners</Text>
+        </View>
       </View>
 
-      <Modal
-        visible={showFeed}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setShowFeed(false)}
-      >
-        <StatusBar barStyle="light-content" backgroundColor="#10151D" />
-        <View style={styles.fullScreen}>
-          <View style={styles.modalTopBar}>
-            <TouchableOpacity
-              onPress={() => setShowFeed(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Close Spotlight"
-              style={styles.closeButton}
-            >
-              <Ionicons name="close" size={28} color="#FFFFFF" />
-            </TouchableOpacity>
-            <Text style={styles.feedHeader}>CLUBVEL SPOTLIGHT</Text>
-            <View style={styles.closeButton} />
+      {items.map(item => {
+        const brand = item.brand_color || '#26352D';
+        const accent = item.accent_color || '#E4C447';
+        const advertiser = item.advertiser_name || 'Sponsored';
+        const creativeUrl = isHttps(item.creative_url) ? item.creative_url : null;
+        const logoUrl = isHttps(item.logo_url) ? item.logo_url : null;
+        const isVisible = visibleItems.has(item.id);
+
+        return (
+          <View
+            key={item.id}
+            style={styles.itemWrap}
+            onLayout={event => updateItemLayout(item.id, event)}
+          >
+            <View style={styles.card}>
+              <View style={styles.adHeader}>
+                {logoUrl ? (
+                  <Image
+                    source={{ uri: logoUrl }}
+                    style={styles.logo}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View style={[styles.avatar, { backgroundColor: brand }]}>
+                    <Text style={[styles.avatarText, { color: readableOn(brand) }]}>
+                      {advertiser.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.advertiserCopy}>
+                  <Text style={styles.advertiserName} numberOfLines={1}>
+                    {advertiser}
+                  </Text>
+                  <Text style={styles.sponsoredLabel}>
+                    Sponsored{item.is_sample ? ' · Demo sample' : ''}
+                  </Text>
+                </View>
+                <Ionicons name="ellipsis-horizontal" size={20} color="#89919A" />
+              </View>
+
+              {item.creative_type === 'image' && creativeUrl ? (
+                <Image
+                  source={{ uri: creativeUrl }}
+                  style={styles.imageCreative}
+                  resizeMode="cover"
+                />
+              ) : item.creative_type === 'video' && creativeUrl ? (
+                <SpotlightVideo uri={creativeUrl} visible={isVisible} />
+              ) : (
+                <View style={[styles.textCreative, { backgroundColor: brand }]}>
+                  <View style={[styles.decorativeDot, { backgroundColor: accent }]} />
+                  <Text style={[styles.brandKicker, { color: accent }]}>
+                    {advertiser.toUpperCase()}
+                  </Text>
+                  <Text style={styles.headline}>{item.headline}</Text>
+                  {!!item.body && <Text style={styles.body}>{item.body}</Text>}
+                </View>
+              )}
+
+              {((item.creative_type === 'image' && creativeUrl) ||
+                (item.creative_type === 'video' && creativeUrl)) && (
+                <View style={styles.copyBlock}>
+                  <Text style={styles.headlineOnWhite}>{item.headline}</Text>
+                  {!!item.body && <Text style={styles.bodyOnWhite}>{item.body}</Text>}
+                </View>
+              )}
+
+              {isHttps(item.cta_url) && (
+                <View style={styles.ctaRow}>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => void openCta(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.cta_label || 'Learn more'} from ${advertiser}`}
+                    style={[styles.ctaButton, { backgroundColor: accent }]}
+                  >
+                    <Text style={[styles.ctaText, { color: readableOn(accent) }]}>
+                      {item.cta_label || 'Learn more'}
+                    </Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={18}
+                      color={readableOn(accent)}
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {item.is_sample && (
+              <Text style={styles.disclaimer}>
+                Demo mock-up · Illustrative only; not affiliated with or endorsed by this brand.
+              </Text>
+            )}
           </View>
-          <FlatList
-            data={items}
-            renderItem={renderItem}
-            keyExtractor={item => item.id}
-            pagingEnabled
-            showsVerticalScrollIndicator={false}
-            getItemLayout={(_, index) => ({
-              length: FEED_PAGE_HEIGHT,
-              offset: FEED_PAGE_HEIGHT * index,
-              index,
-            })}
-            onMomentumScrollEnd={event => {
-              const next = Math.round(event.nativeEvent.contentOffset.y / FEED_PAGE_HEIGHT);
-              setActiveIndex(Math.max(0, Math.min(items.length - 1, next)));
-            }}
-          />
-        </View>
-      </Modal>
-    </>
+        );
+      })}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { margin: 0, paddingHorizontal: 20, paddingTop: 17, paddingBottom: 15, backgroundColor: '#D96540' },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 13 },
-  sectionTitle: { color: '#E6E9DF', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  preview: { color: '#E6E9DF', fontSize: 9, fontWeight: '700', letterSpacing: 0.8 },
-  feature: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 62 },
-  playCircle: {
-    width: 40, height: 40, borderRadius: 20, borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center',
+  wrap: {
+    width: '100%',
+    paddingTop: 14,
+    paddingBottom: 8,
   },
-  featureCopy: { flex: 1 },
-  featureTitle: { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontWeight: '500' },
-  featureSubtitle: { color: '#F5DDD5', fontSize: 11, marginTop: 4 },
-  fullScreen: { flex: 1, backgroundColor: '#10151D' },
-  modalTopBar: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10,
+  sectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingBottom: 12,
   },
-  closeButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  feedHeader: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  feedPage: { paddingHorizontal: 16, paddingBottom: 20 },
-  creative: { flex: 1, borderRadius: 20, padding: 24, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  image: { ...StyleSheet.absoluteFillObject, opacity: 0.35 },
-  advertiser: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
-  headline: { color: '#FFFFFF', fontSize: 30, lineHeight: 38, fontWeight: '800', textAlign: 'center', marginTop: 24 },
-  description: { color: '#F0E9E5', fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 15 },
-  demoNotice: { color: '#E8D8D1', fontSize: 10, textAlign: 'center', marginTop: 30 },
-  feedBottom: { paddingTop: 14, paddingBottom: 8 },
-  feedMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pillRow: { flexDirection: 'row', gap: 6 },
-  sponsoredPill: { borderWidth: 1, borderColor: '#8D969F', borderRadius: 5, paddingHorizontal: 8, paddingVertical: 5 },
-  samplePill: { borderColor: '#F2D2C4' },
-  sponsoredText: { color: '#E5EAF0', fontSize: 9, fontWeight: '800', letterSpacing: 0.7 },
-  feedCounter: { color: '#AEB8C4', fontSize: 10 },
+  headingIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#E4C447',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  headingCopy: {
+    flex: 1,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#26352D',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: '#737B83',
+    marginTop: 2,
+  },
+  itemWrap: {
+    paddingHorizontal: 14,
+    marginBottom: 16,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E3E6EA',
+  },
+  adHeader: {
+    minHeight: 64,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  logo: {
+    width: 46,
+    height: 42,
+  },
+  advertiserCopy: {
+    flex: 1,
+    marginLeft: 11,
+  },
+  advertiserName: {
+    color: '#26352D',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  sponsoredLabel: {
+    color: '#858D96',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  textCreative: {
+    minHeight: 230,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  decorativeDot: {
+    position: 'absolute',
+    top: 24,
+    right: 24,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    opacity: 0.9,
+  },
+  brandKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.3,
+    marginBottom: 10,
+  },
+  headline: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+  },
+  body: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 10,
+  },
+  imageCreative: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#F0F1F2',
+  },
+  video: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: '#10151D',
+  },
+  copyBlock: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  headlineOnWhite: {
+    color: '#26352D',
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '800',
+  },
+  bodyOnWhite: {
+    color: '#59616A',
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 7,
+  },
+  ctaRow: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+  },
   ctaButton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    minHeight: 46, borderRadius: 12, marginTop: 14, backgroundColor: '#D96540',
+    minHeight: 48,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  ctaText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  ctaText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  disclaimer: {
+    fontSize: 10,
+    lineHeight: 15,
+    color: '#858D96',
+    marginTop: 6,
+    paddingHorizontal: 4,
+  },
 });

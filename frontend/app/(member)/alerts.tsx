@@ -276,7 +276,7 @@ export default function AlertsScreen() {
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 3 }}>
                 <Text accessibilityRole="button" onPress={() => setAlertsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-                  {alertsMenuExpanded ? 'SELECT AN OPTION' : 'TAP TO VIEW'}
+                  {alertsMenuExpanded ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}
                 </Text>
                 <Text accessibilityRole="button" onPress={() => setAlertsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
                   {alertsMenuExpanded ? 'CLOSE MENU' : '2 OPTIONS'}
@@ -327,8 +327,8 @@ export default function AlertsScreen() {
             )}
 
             <View style={{ marginHorizontal: -16 }}>
-              <ClubvelSpotlight placement="member_community" />
               <AdBanner placement="member_alerts" fullWidth charcoal />
+              <ClubvelSpotlight placement="member_community" />
             </View>
 
             {chatsExpanded && (

@@ -1008,8 +1008,8 @@ export default function ProofOfPaymentsScreen() {
           </Modal>
         )}
 
-        <ClubvelSpotlight placement="member_payments" />
         <AdBanner placement="member_payments" fullWidth charcoal />
+        <ClubvelSpotlight placement="member_payments" />
 
 
         {expandedPaymentsMenu === 'contributions' && <Modal visible transparent animationType="fade" onRequestClose={() => setExpandedPaymentsMenu(null)}>

@@ -121,6 +121,8 @@ export default function MemberHomeScreen() {
     setPhotoExpanded(false);
   }, [sessionKey]);
   const homeScrollRef = useRef<ScrollView | null>(null);
+  const [homeScrollY, setHomeScrollY] = useState(0);
+  const [homeViewportHeight, setHomeViewportHeight] = useState(0);
   const dashboardRequest = useRef(0);
   const dashboardInFlight = useRef<{ key: string; promise: Promise<void> } | null>(null);
 
@@ -446,6 +448,9 @@ export default function MemberHomeScreen() {
       <ScrollView
         ref={homeScrollRef}
         style={styles.container}
+        onLayout={(event) => setHomeViewportHeight(event.nativeEvent.layout.height)}
+        onScroll={(event) => setHomeScrollY(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={100}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
@@ -603,7 +608,11 @@ export default function MemberHomeScreen() {
 
       {/* Advertising placements */}
       <AdBanner placement="member_home" fullWidth charcoal />
-      <ClubvelSpotlight placement="member_home" />
+      <ClubvelSpotlight
+        placement="member_home"
+        scrollY={homeScrollY}
+        viewportHeight={homeViewportHeight}
+      />
      </>)}
     </ScrollView>
 
