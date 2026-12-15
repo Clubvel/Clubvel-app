@@ -7,6 +7,7 @@ import ProfilePhotoViewer from '../../components/ProfilePhotoViewer';
 import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
 import { clubGreeting } from '../../services/clubGreeting';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
+import BrandedBanner from '../../components/BrandedBanner';
 import { AdBanner } from '../../components/AdBanner';
 import { Colors } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
@@ -461,23 +462,23 @@ export default function MemberHomeScreen() {
       {/* Clubs & Stokvels — preserve the full mustard panel in both states */}
       <View style={{ backgroundColor: '#E4C447', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
         <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}>Clubs &amp; Stokvels</Text>
-        <View style={{ height: 180, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={quickActionsExpanded ? 'Close club actions' : 'Open club actions'}
             accessibilityState={{ expanded: quickActionsExpanded }}
             onPress={() => setQuickActionsExpanded(value => !value)}
-            style={{ height: 170, width: 170, alignItems: 'center', justifyContent: 'center' }}
+            style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
           >
             {quickActionsExpanded ? (
               <>
-                <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
+                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
+                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
               </>
             ) : (
               <>
-                <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D' }} />
-                <View style={{ position: 'absolute', width: 6, height: 70, backgroundColor: '#26352D' }} />
+                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
+                <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
               </>
             )}
           </TouchableOpacity>
@@ -607,7 +608,7 @@ export default function MemberHomeScreen() {
         </Modal>
 
       {/* Advertising placements */}
-      <AdBanner placement="member_home" fullWidth charcoal />
+      <BrandedBanner placement="member_home" />
       <ClubvelSpotlight
         placement="member_home"
         scrollY={homeScrollY}
