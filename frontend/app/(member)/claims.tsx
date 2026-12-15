@@ -23,6 +23,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors } from '../../constants/Colors';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 import BrandedBanner from '../../components/BrandedBanner';
+import ActionRow from '../../components/ActionRow';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePersonalClaims, PersonalClaim } from '../../hooks/usePersonalClaims';
 
@@ -302,47 +303,15 @@ export default function ClaimsScreen() {
         <View style={styles.headerDivider} />
         <View style={styles.headerDateRow}>
           <Text style={styles.headerDate}>{new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
-          <Text style={styles.headerClubsLabel}>YOUR CLAIMS</Text>
+          <Text style={styles.headerClubsLabel}>Your claims</Text>
         </View>
       </View>
 
       <ScrollView ref={panelScroll} contentContainerStyle={styles.content}>
-        <View style={{ backgroundColor: '#E4C447', marginHorizontal: -16, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
-          <Text
-            accessibilityRole="button"
-            onPress={() => setClaimsMenuExpanded(value => !value)}
-            style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}
-          >CLAIMS & PAYOUTS</Text>
-          <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={claimsMenuExpanded ? 'Close claim actions' : 'Open claim actions'}
-              accessibilityState={{ expanded: claimsMenuExpanded }}
-              onPress={() => setClaimsMenuExpanded(value => !value)}
-              style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
-            >
-              {claimsMenuExpanded ? (
-                <>
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
-                </>
-              ) : (
-                <>
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
-                  <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 3 }}>
-            <Text accessibilityRole="button" onPress={() => setClaimsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-              {claimsMenuExpanded ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}
-            </Text>
-            <Text accessibilityRole="button" onPress={() => setClaimsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-              {claimsMenuExpanded ? 'CLOSE MENU' : '2 OPTIONS'}
-            </Text>
-          </View>
-        </View>
+        <View style={{ marginHorizontal: -16 }}><ActionRow title="Claims and payouts" actions={[
+  { icon: 'document-text-outline', label: 'Submit a claim', primary: true, onPress: () => { void openForm(); } },
+  { icon: 'list-outline', label: payoutsOnly ? 'All claims' : 'My claims', onPress: () => { if (payoutsOnly) { setShowAllClaims(true); } setMyClaimsExpanded(true); } },
+ ]} /></View>
         {claimsMenuExpanded && (
           <Modal visible transparent animationType="fade" onRequestClose={() => setClaimsMenuExpanded(false)}>
             <View style={[styles.claimsPopupOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>

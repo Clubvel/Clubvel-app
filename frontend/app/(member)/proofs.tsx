@@ -12,6 +12,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 import BrandedBanner from '../../components/BrandedBanner';
+import ActionRow from '../../components/ActionRow';
 import { AdBanner } from '../../components/AdBanner';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -888,7 +889,7 @@ export default function ProofOfPaymentsScreen() {
         <View style={styles.headerDivider} />
         <View style={styles.headerDateRow}>
           <Text style={styles.headerDate}>{new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
-          <Text style={styles.headerClubsLabel}>YOUR PAYMENTS</Text>
+          <Text style={styles.headerClubsLabel}>Your payments</Text>
         </View>
       </View>
 
@@ -912,42 +913,12 @@ export default function ProofOfPaymentsScreen() {
             setFlexibleAmount('');
           } catch { if (screenActive.current && latestAction.current === context && operationTicket.current === ticket) Alert.alert('Unable to continue', 'Refresh your club and try again.'); } finally { if (flexibleLookup.current?.ticket === ticket) flexibleLookup.current = null; }
         }}><Text>Record current-period contribution</Text></TouchableOpacity>}
-        <View style={{ backgroundColor: '#E4C447', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
-          <Text
-            accessibilityRole="button"
-            onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')}
-            style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}
-          >PAYMENTS</Text>
-          <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={expandedPaymentsMenu === 'upload' ? 'Close payment actions' : 'Open payment actions'}
-              accessibilityState={{ expanded: expandedPaymentsMenu === 'upload' }}
-              onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')}
-              style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
-            >
-              {expandedPaymentsMenu === 'upload' ? (
-                <>
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
-                </>
-              ) : (
-                <>
-                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
-                  <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 3 }}>
-            <Text accessibilityRole="button" onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-              {expandedPaymentsMenu === 'upload' ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}
-            </Text>
-            <Text accessibilityRole="button" onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-              {expandedPaymentsMenu === 'upload' ? 'CLOSE MENU' : '4 OPTIONS'}
-            </Text>
-          </View>
-        </View>
+        <ActionRow title="Payments" actions={[
+  { icon: 'cloud-upload-outline', label: 'Upload proof', primary: true, disabled: uploading || invalidPeriod, onPress: () => { handleUploadPress(); } },
+  { icon: 'wallet-outline', label: 'Contributions', onPress: () => { setExpandedPaymentsMenu('contributions'); if (!clubScoped) void fetchClubs(); } },
+  { icon: 'document-text-outline', label: 'My proofs', onPress: () => setExpandedPaymentsMenu('proofs') },
+  { icon: 'bar-chart-outline', label: 'Reports', onPress: () => { setReportError(null); setReportGroup('all'); setExpandedPaymentsMenu('reports'); } },
+ ]} />
         {expandedPaymentsMenu === 'upload' && (
           <Modal visible transparent animationType="fade" onRequestClose={() => setExpandedPaymentsMenu(null)}>
             <View style={[styles.destinationOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>

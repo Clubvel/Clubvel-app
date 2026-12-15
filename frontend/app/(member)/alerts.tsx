@@ -12,6 +12,7 @@ import axios from 'axios';
 import { format } from 'date-fns';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 import BrandedBanner from '../../components/BrandedBanner';
+import ActionRow from '../../components/ActionRow';
 
 interface Club {
   id: string;
@@ -226,7 +227,7 @@ export default function AlertsScreen() {
         <View style={styles.headerDivider} />
         <View style={styles.headerDateRow}>
           <Text style={styles.headerDate}>{new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
-          <Text style={styles.headerClubsLabel}>YOUR ALERTS</Text>
+          <Text style={styles.headerClubsLabel}>Your alerts</Text>
         </View>
       </View>
 
@@ -248,42 +249,10 @@ export default function AlertsScreen() {
 
         {!error && (
           <View style={styles.section}>
-            <View style={{ backgroundColor: '#E4C447', marginHorizontal: -16, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
-              <Text
-                accessibilityRole="button"
-                onPress={() => setAlertsMenuExpanded(value => !value)}
-                style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}
-              >MY ALERTS</Text>
-              <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={alertsMenuExpanded ? 'Close alert actions' : 'Open alert actions'}
-                  accessibilityState={{ expanded: alertsMenuExpanded }}
-                  onPress={() => setAlertsMenuExpanded(value => !value)}
-                  style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  {alertsMenuExpanded ? (
-                    <>
-                      <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                      <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
-                    </>
-                  ) : (
-                    <>
-                      <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
-                      <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 3 }}>
-                <Text accessibilityRole="button" onPress={() => setAlertsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-                  {alertsMenuExpanded ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}
-                </Text>
-                <Text accessibilityRole="button" onPress={() => setAlertsMenuExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>
-                  {alertsMenuExpanded ? 'CLOSE MENU' : '2 OPTIONS'}
-                </Text>
-              </View>
-            </View>
+            <View style={{ marginHorizontal: -16 }}><ActionRow title="My alerts" actions={[
+  { icon: 'notifications-outline', label: 'My alerts', primary: true, onPress: () => { setMyAlertsExpanded(true); setChatsExpanded(false); } },
+  { icon: 'chatbubble-ellipses-outline', label: 'Chats', onPress: () => { setChatsExpanded(true); setMyAlertsExpanded(false); } },
+ ]} /></View>
             {alertsMenuExpanded && (
               <Modal visible transparent animationType="fade" onRequestClose={() => setAlertsMenuExpanded(false)}>
                 <View style={[styles.destinationOverlay, { backgroundColor: 'rgba(30,35,42,0.94)', paddingHorizontal: 12 }]}>

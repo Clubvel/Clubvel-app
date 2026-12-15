@@ -8,6 +8,7 @@ import ProfilePhotoFrame from '../../components/ProfilePhotoFrame';
 import { clubGreeting } from '../../services/clubGreeting';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
 import BrandedBanner from '../../components/BrandedBanner';
+import ActionRow from '../../components/ActionRow';
 import { AdBanner } from '../../components/AdBanner';
 import { Colors } from '../../constants/Colors';
 import { Ionicons } from '@expo/vector-icons';
@@ -460,34 +461,11 @@ export default function MemberHomeScreen() {
       {loading ? <View style={styles.loadingContainer}><ActivityIndicator size="large" color={Colors.primary} /><Text>Loading clubs…</Text></View> : dashboardError && !dashboardData ?
         <View style={styles.loadingContainer}><Text>{dashboardError}</Text><TouchableOpacity onPress={() => { setLoading(true); void fetchDashboard(); }}><Text>Retry</Text></TouchableOpacity></View> : (<>
       {/* Clubs & Stokvels — preserve the full mustard panel in both states */}
-      <View style={{ backgroundColor: '#E4C447', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2 }}>
-        <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}>Clubs &amp; Stokvels</Text>
-        <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={quickActionsExpanded ? 'Close club actions' : 'Open club actions'}
-            accessibilityState={{ expanded: quickActionsExpanded }}
-            onPress={() => setQuickActionsExpanded(value => !value)}
-            style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
-          >
-            {quickActionsExpanded ? (
-              <>
-                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
-              </>
-            ) : (
-              <>
-                <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
-                <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 3 }}>
-          <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>{quickActionsExpanded ? 'SELECT AN OPTION' : 'TAP TO MANAGE'}</Text>
-          <Text accessibilityRole="button" onPress={() => setQuickActionsExpanded(value => !value)} style={{ color: '#26352D', fontSize: 14, fontWeight: '400', letterSpacing: 1 }}>{quickActionsExpanded ? 'CLOSE MENU' : '3 OPTIONS'}</Text>
-        </View>
-      </View>
+      <ActionRow title="Clubs and stokvels" actions={[
+  { icon: 'people-outline', label: 'My clubs', onPress: () => { if (latestSession.current === sessionKey) setClubList({ owner: sessionKey, expanded: true }); } },
+  { icon: 'add', label: 'Create', primary: true, onPress: () => setShowCreateGroup(true) },
+  { icon: 'person-add-outline', label: 'Join', onPress: () => { void openInvitations(); } },
+ ]} />
       <Modal
         visible={quickActionsExpanded}
         transparent
