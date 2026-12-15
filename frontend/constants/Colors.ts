@@ -53,4 +53,12 @@ export const Colors = {
   lightGreen: '#FFF0E0',
   gold: '#C43D4D',
   lightGold: '#FBECEF',
+
+  // Design v14: clementine accent on a white, calm frame
+  brandOrange: '#F28C28',
+  brandOrangeDeep: '#CC6410',
+  brandOrangeSoft: '#FFF1E2',
+  charcoal: '#2B2F33',
+  warmGrey: '#F6F4F0',
+  hairline: '#E8E5DF',
 };

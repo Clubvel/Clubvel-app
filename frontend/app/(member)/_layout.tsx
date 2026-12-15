@@ -4,9 +4,17 @@ import { Tabs, Redirect } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/Colors';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+
+function TabIcon({ name, focused }: { name: string; focused: boolean }) {
+  return (
+    <View style={{ width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? '#F28C28' : 'transparent' }}>
+      <Ionicons name={(focused ? name : `${name}-outline`) as any} size={21} color={focused ? '#2B2F33' : '#CC6410'} />
+    </View>
+  );
+}
 
 export default function MemberLayout() {
   const insets = useSafeAreaInsets();
@@ -18,19 +26,19 @@ export default function MemberLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.accent,
-        tabBarInactiveTintColor: Colors.textMuted,
+        tabBarActiveTintColor: '#2B2F33',
+        tabBarInactiveTintColor: '#8A8D90',
         tabBarStyle: {
           backgroundColor: Colors.white,
           borderTopWidth: 1,
-          borderTopColor: Colors.cardBorder,
-          paddingTop: 4,
+          borderTopColor: '#E8E5DF',
+          paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 4),
-          height: 52 + Math.max(insets.bottom, 4),
+          height: 62 + Math.max(insets.bottom, 4),
         },
         tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
+          fontSize: 11,
+          fontWeight: '500',
           marginBottom: 2,
         },
       }}
@@ -39,36 +47,28 @@ export default function MemberLayout() {
         name="home"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home" size={size} color={color} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="home" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="proofs"
         options={{
           title: 'Payments',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="document-text" size={size} color={color} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="document-text" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="claims"
         options={{
           title: 'Claims',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="trophy" size={size} color={color} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="trophy" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="alerts"
         options={{
           title: 'Alerts',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="notifications" size={size} color={color} />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="notifications" focused={focused} />,
         }}
       />
       {/* Hidden screens - not in tab bar */}
