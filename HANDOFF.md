@@ -58,3 +58,14 @@ Builds are slow, so batch UI changes and do ONE build.
 - Login to the app uses phone_number, not email. Don't print raw login responses (they can echo passwords).
 - Replace <placeholders> in commands; angle brackets break bash.
 - Run commands from the repo root unless stated.
+
+## DESIGN DECISIONS v10 (agreed with owner, Nordic style)
+- Sage background, mustard clubs block, flat dark olive tab bar, Space Grotesk-style sans, two-tone greeting.
+- Fixed top block (does NOT scroll): round avatar 124px (block height unchanged), greeting or panel title, date left and panel label right.
+- Everything below scrolls: edge-to-edge clubs/payments block, then inset rounded Ad Banner and Clubvel Spotlight cards.
+- Ads use each advertiser's brand_color and accent_color plus a logo tile (assets/ads/*.png, letter-tile fallback). DEMO ONLY: remove assets/ads before any public release.
+- Panel order on Home, Payments, Claims, Alerts: avatar block, clubs/payments block, Ad Banner, Spotlight.
+- Titles: Home greeting + "Your clubs"; Payments "Proof of payments" + "Your payments"; Claims "Claims" + "Your claims"; Alerts "Alerts" + "Your alerts".
+- Club sheets (My clubs, Create, Join): cream bottom sheets, drag handle, small close button, pill buttons, "1 member" wording.
+- Advertisers: Old Mutual, Sanlam, Absa, Nedbank, Standard Bank, TymeBank, Clarity by Investec. Seed script to be updated. Alerts ads also target member_community.
+- Branch for this work: feature/member-restyle.

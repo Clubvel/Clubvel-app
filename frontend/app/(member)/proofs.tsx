@@ -11,6 +11,7 @@ import { StatusPill } from '../../components/StatusPill';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import ClubvelSpotlight from '../../components/ClubvelSpotlight';
+import BrandedBanner from '../../components/BrandedBanner';
 import { AdBanner } from '../../components/AdBanner';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -917,23 +918,23 @@ export default function ProofOfPaymentsScreen() {
             onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')}
             style={{ color: '#26352D', fontSize: 15, fontWeight: '400', letterSpacing: 1.1 }}
           >PAYMENTS</Text>
-          <View style={{ height: 180, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ height: 104, alignItems: 'center', justifyContent: 'center' }}>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={expandedPaymentsMenu === 'upload' ? 'Close payment actions' : 'Open payment actions'}
               accessibilityState={{ expanded: expandedPaymentsMenu === 'upload' }}
               onPress={() => setExpandedPaymentsMenu(value => value === 'upload' ? null : 'upload')}
-              style={{ height: 170, width: 170, alignItems: 'center', justifyContent: 'center' }}
+              style={{ height: 100, width: 100, alignItems: 'center', justifyContent: 'center' }}
             >
               {expandedPaymentsMenu === 'upload' ? (
                 <>
-                  <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
-                  <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
+                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '45deg' }] }} />
+                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D', transform: [{ rotate: '-45deg' }] }} />
                 </>
               ) : (
                 <>
-                  <View style={{ position: 'absolute', width: 70, height: 6, backgroundColor: '#26352D' }} />
-                  <View style={{ position: 'absolute', width: 6, height: 70, backgroundColor: '#26352D' }} />
+                  <View style={{ position: 'absolute', width: 44, height: 4, backgroundColor: '#26352D' }} />
+                  <View style={{ position: 'absolute', width: 4, height: 44, backgroundColor: '#26352D' }} />
                 </>
               )}
             </TouchableOpacity>
@@ -1008,7 +1009,7 @@ export default function ProofOfPaymentsScreen() {
           </Modal>
         )}
 
-        <AdBanner placement="member_payments" fullWidth charcoal />
+        <BrandedBanner placement="member_payments" />
         <ClubvelSpotlight placement="member_payments" />
 
 
