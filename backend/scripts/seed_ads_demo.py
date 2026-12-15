@@ -1,7 +1,6 @@
 """Seed Sample-tagged demo advertisers/campaigns into STAGING only.
-Usage (staging MONGO_URL and DB_NAME exported):
-  python3 scripts/seed_ads_demo.py --confirm --reset   # delete sample docs only
-  python3 scripts/seed_ads_demo.py --confirm           # upsert
+  python3 scripts/seed_ads_demo.py --confirm --reset --reset-events
+  python3 scripts/seed_ads_demo.py --confirm
 Writes no impressions or clicks. Brands are illustrative mock-ups, not affiliated.
 """
 import argparse, os, re, sys
@@ -14,40 +13,41 @@ from pymongo import MongoClient
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 STAGING_DB = "clubvel_staging"
 
-# id, name, type, reg no, background colour, accent colour (approximate brand colours)
 ADVERTISERS = [
     ("sample-adv-old-mutual", "Old Mutual", "insurer", "SAMPLE-0001", "#00281F", "#8DC63F"),
-    ("sample-adv-investec", "Investec", "bank", "SAMPLE-0002", "#0A2D3D", "#E0FF00"),
-    ("sample-adv-standard-bank", "Standard Bank", "bank", "SAMPLE-0003", "#0033A1", "#00A3E0"),
-    ("sample-adv-capitec", "Capitec", "bank", "SAMPLE-0004", "#0B2A55", "#E4002B"),
+    ("sample-adv-sanlam", "Sanlam", "insurer", "SAMPLE-0002", "#0B4F9C", "#00A3E0"),
+    ("sample-adv-absa", "Absa", "bank", "SAMPLE-0003", "#AF144B", "#FFFFFF"),
+    ("sample-adv-nedbank", "Nedbank", "bank", "SAMPLE-0004", "#006341", "#7AB800"),
+    ("sample-adv-standard-bank", "Standard Bank", "bank", "SAMPLE-0005", "#0033A1", "#00A3E0"),
+    ("sample-adv-tymebank", "TymeBank", "bank", "SAMPLE-0006", "#111111", "#F5B400"),
 ]
+OM, SAN, ABS, NED, SB, TYME = range(6)
 PLACEMENTS = {"member_alerts": ["member_alerts", "member_community"]}
-OM, INV, SB, CAP = 0, 1, 2, 3
 COPY = {
     "member_home": [
         ("spotlight", OM, "Protect what matters most", "Explore cover options for you and your family.", "Learn more"),
-        ("spotlight", INV, "Start your investing journey", "Explore ways to grow your savings over time.", "Learn more"),
-        ("banner", SB, "Everyday banking", "Explore accounts for you and your club.", "Find out more"),
+        ("spotlight", SB, "Banking built around you", "Explore everyday accounts for you and your club.", "Learn more"),
+        ("banner", TYME, "Simple everyday banking", "Explore a simple way to bank.", "Find out more"),
     ],
     "member_claims": [
         ("spotlight", OM, "Be ready when it counts", "Learn how cover can support your family.", "How it works"),
-        ("spotlight", CAP, "Simple everyday banking", "Explore accounts built for everyday needs.", "See options"),
-        ("banner", SB, "Protect your family", "Find out about cover options.", "Learn more"),
+        ("spotlight", SAN, "Plan ahead for your family", "Explore ways to plan for the future.", "See options"),
+        ("banner", ABS, "Banking that moves with you", "Explore everyday accounts.", "Learn more"),
     ],
     "member_payments": [
-        ("spotlight", SB, "Banking for your club", "Explore accounts for clubs and societies.", "See options"),
-        ("spotlight", INV, "Grow your savings", "Learn about saving and investing options.", "Learn more"),
-        ("banner", CAP, "Pay and save with ease", "Explore simple everyday accounts.", "Find out more"),
+        ("spotlight", NED, "Money made simple", "Explore accounts for everyday payments.", "See options"),
+        ("spotlight", TYME, "Save and pay with ease", "Explore simple saving and payment tools.", "Learn more"),
+        ("banner", SB, "Pay and save with ease", "Explore accounts for clubs and societies.", "Find out more"),
     ],
     "member_alerts": [
-        ("spotlight", CAP, "Stay scam-aware", "Simple tips for keeping your money safe.", "Read tips"),
-        ("spotlight", OM, "Review your cover", "A quick check-up can keep your family protected.", "Start review"),
-        ("banner", INV, "Plan for the long term", "Learn about investing for the future.", "Learn more"),
+        ("spotlight", ABS, "Stay scam-aware", "Simple tips for keeping your money safe.", "Read tips"),
+        ("spotlight", SAN, "Review your cover", "A quick check-up can keep your family protected.", "Start review"),
+        ("banner", NED, "Bank safely, every day", "Tips for safer everyday banking.", "Learn more"),
     ],
     "member_club": [
         ("spotlight", OM, "Cover for your club", "Group cover options for clubs and societies.", "Request info"),
         ("spotlight", SB, "A home for club funds", "Explore business accounts for your club.", "Learn more"),
-        ("banner", CAP, "Looking after your club", "Explore club-friendly banking.", "Find out more"),
+        ("banner", SAN, "Looking after your club", "Explore options for clubs and societies.", "Find out more"),
     ],
 }
 
